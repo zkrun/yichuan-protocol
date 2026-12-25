@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -15,7 +14,7 @@ use ych_client::{CallError, Client, ClientConfig};
 use ych_platform::windows::acl::{is_private, is_private_root};
 use ych_platform::{EXIT_FILE, ExitInfo, PID_FILE, SPEC_FILE, ShimSpec, ShimStdin};
 
-use super::harness::{Harness, R, Res, YCH, err_code, keygen};
+use super::harness::{Harness, R, Res, YCH, err_code, free_port, keygen};
 
 fn work_view() -> Value {
     json!({"mode": "all", "budget": 200_000})
@@ -55,10 +54,6 @@ fn acl_text(path: &Path) -> Res<String> {
     let out = icacls(path, &[])?;
     assert!(out.status.success(), "icacls failed: {}", String::from_utf8_lossy(&out.stderr));
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn free_port() -> Res<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
 struct Fixture {

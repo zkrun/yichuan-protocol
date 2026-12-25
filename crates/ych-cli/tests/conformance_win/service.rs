@@ -14,7 +14,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -32,7 +32,7 @@ use ych_platform::windows::security::current_user_sid;
 use ych_platform::windows::service::test_support as svc;
 use ych_platform::{EXIT_FILE, ExitInfo, PID_FILE, PidInfo};
 
-use super::harness::{R, Res, YCH, err_code};
+use super::harness::{R, Res, YCH, err_code, free_port};
 
 const STATE_STOPPED: u32 = 1;
 const STATE_START_PENDING: u32 = 2;
@@ -209,10 +209,6 @@ if ($msg) {{ [Console]::Error.WriteLine($msg); exit 1 }}
         .into());
     }
     Ok(())
-}
-
-pub(super) fn free_port() -> Res<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
 
 /// Readable test config directory (the temporary standard user in

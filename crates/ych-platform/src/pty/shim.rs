@@ -890,7 +890,7 @@ mod tests {
     impl ReapTarget for FakeReaper {
         fn signal(&mut self, sig: Sig, _spare_gate: bool) -> Result<usize, crate::proc::Unidentified> {
             if !self.identified {
-                return Err(crate::proc::Unidentified);
+                return Err(crate::proc::Unidentified { sent: 0 });
             }
             self.events.push(ReapEvent::Signal(self.clock.get(), sig));
             Ok(1)

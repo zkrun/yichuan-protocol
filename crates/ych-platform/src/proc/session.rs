@@ -92,11 +92,12 @@ struct AnchorObs {
 }
 
 /// The session did not identify any process when it had to (no anchor is
-/// present, or every anchor left `/proc` or the session). `Err(Unidentified)`
-/// may arrive after some members have already received a signal; callers must
-/// not read it as "nothing was sent".
+/// present, or every anchor left `/proc` or the session). It may arrive after
+/// some members have already received a signal: `sent` counts them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unidentified;
+pub struct Unidentified {
+    pub sent: usize,
+}
 
 /// True while the numeric pid is still occupied by the process that started
 /// at `start` (a zombie counts as present; `X` and a gone pid do not).
@@ -344,14 +345,12 @@ impl<B: Backend> Core<B> {
     /// as an anchor while there is room. A scan with no result (`None`)
     /// signals no unpinned member this time. If identification is lost before
     /// the next signal or before returning, it stops and returns
-    /// `Err(Unidentified)`. `Err(Unidentified)` can therefore come after some
-    /// members have already received the signal; callers must not read it as
-    /// "nothing was sent". Returns the number of signals sent (when `Ok`).
+    /// `Err(Unidentified)`. Both outcomes carry the number of signals sent.
     fn signal(&mut self, sig: Sig, spare_gate: bool) -> Result<usize, Unidentified> {
-        if !self.identified() {
-            return Err(Unidentified);
-        }
         let mut sent = 0usize;
+        if !self.identified() {
+            return Err(Unidentified { sent });
+        }
         let mut i = 0usize;
         while i < self.anchors.len() {
             let (holds, gate) = {
@@ -368,7 +367,7 @@ impl<B: Backend> Core<B> {
                 continue;
             }
             if !self.identified() {
-                return Err(Unidentified);
+                return Err(Unidentified { sent });
             }
             if spare_gate && gate {
                 i += 1;
@@ -381,11 +380,11 @@ impl<B: Backend> Core<B> {
         }
         let deadline = self.backend.now() + SCAN_BUDGET;
         let Some(members) = self.backend.scan(self.sid, deadline) else {
-            return if self.identified() { Ok(sent) } else { Err(Unidentified) };
+            return if self.identified() { Ok(sent) } else { Err(Unidentified { sent }) };
         };
         for pid in members {
             if !self.identified() {
-                return Err(Unidentified);
+                return Err(Unidentified { sent });
             }
             if self.is_pinned(pid) {
                 continue;
@@ -400,11 +399,11 @@ impl<B: Backend> Core<B> {
                     }
                 }
                 Verdict::NotMember => continue,
-                Verdict::Unidentified => return Err(Unidentified),
+                Verdict::Unidentified => return Err(Unidentified { sent }),
             }
         }
         if !self.identified() {
-            return Err(Unidentified);
+            return Err(Unidentified { sent });
         }
         Ok(sent)
     }
@@ -496,8 +495,7 @@ impl Session {
 
     /// Send `sig` to the identified members of the session (see
     /// spec §12.12 "Session identity"). `Err(Unidentified)` may arrive after
-    /// some members have already received the signal; it does not mean that
-    /// nothing was sent.
+    /// some members have already received the signal; its `sent` counts them.
     pub fn signal(&mut self, sig: Sig, spare_gate: bool) -> Result<usize, Unidentified> {
         self.core.signal(sig, spare_gate)
     }
@@ -703,7 +701,7 @@ mod tests {
         drop(fd_a);
         wait_until(|| read_start(member_a, true).is_none(), "member A to leave /proc");
         assert!(!session.identified(), "no anchor is left");
-        assert_eq!(session.signal(Sig::Kill, false), Err(Unidentified), "no anchor, no signal");
+        assert_eq!(session.signal(Sig::Kill, false), Err(Unidentified { sent: 0 }), "no anchor, no signal");
         assert_eq!(session.members_left(false), None, "members cannot be identified");
         assert!(same_process_alive(member_b, start_b), "B must still be alive");
         std::thread::sleep(Duration::from_millis(200));
@@ -1074,7 +1072,7 @@ mod tests {
         fake.set_scan(Some(vec![20]));
         fake.mutate_on_scan(10, None); // anchor disappears when the scan runs
         let mut core = fake_core(10, fake, &[(10, 50, true)]);
-        assert_eq!(core.signal(Sig::Kill, true), Err(Unidentified));
+        assert_eq!(core.signal(Sig::Kill, true), Err(Unidentified { sent: 0 }));
         assert!(core.backend.signals().is_empty(), "no signal after identity was lost");
     }
 
@@ -1091,8 +1089,25 @@ mod tests {
         // pinned check is the first); after that read the anchor is gone.
         fake.mutate_on_read(20, 2, 10, None);
         let mut core = fake_core(10, fake, &[(10, 50, true)]);
-        assert_eq!(core.signal(Sig::Kill, true), Err(Unidentified));
+        assert_eq!(core.signal(Sig::Kill, true), Err(Unidentified { sent: 0 }));
         assert!(core.backend.signals().is_empty(), "the candidate is not signalled");
+    }
+
+    /// Every anchor disappears after one member was signalled (a killed job
+    /// that is cleaned up meanwhile): the signal that was sent is reported.
+    #[test]
+    fn signals_sent_before_identity_loss_are_counted() {
+        let fake = Fake::new();
+        fake.set_obs(10, Some(obs_live(10, 50))); // gate anchor
+        fake.set_obs(20, Some(obs_live(10, 60))); // signalled and pinned
+        fake.set_obs(30, Some(obs_live(10, 70))); // next candidate
+        fake.set_scan(Some(vec![20, 30]));
+        // Pid 30 is read by the pinned check, then by `verify`.
+        fake.mutate_on_read(30, 1, 10, None);
+        fake.mutate_on_read(30, 2, 20, None);
+        let mut core = fake_core(10, fake, &[(10, 50, true)]);
+        assert_eq!(core.signal(Sig::Kill, true), Err(Unidentified { sent: 1 }));
+        assert_eq!(core.backend.signals(), vec![(20, Sig::Kill)], "nothing is sent after identity was lost");
     }
 
     /// `pin_gate` refuses a pid that does not lead its session and a wrong

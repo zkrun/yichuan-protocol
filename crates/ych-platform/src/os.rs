@@ -280,10 +280,10 @@ impl Os for Unix {
     // `proc::Session` anchored on the gate. `pin_gate` with the recorded
     // start fails when the gate is gone -> `Gone` (`delivered: false`).
     // Otherwise `signal(sig, spare_gate: true)` goes to every identified
-    // live session member except the gate; `Delivered` only when a signal is
-    // known to have been sent (`Ok(sent)` with `sent > 0`). `Err(Unidentified)`
-    // part-way is `Gone` even if some members got the signal (spec §12.12,
-    // PR #70 ruling 2). Unix never returns `Refused` or `Unsupported`.
+    // live session member except the gate; `Delivered` exactly when a signal
+    // is known to have been sent, also if the session could not be identified
+    // any more part-way through (spec §12.12). Unix never returns `Refused`
+    // or `Unsupported`.
     fn signal_job(pid: &PidInfo, sig: Sig) -> Delivery {
         if pid.pty {
             #[cfg(target_os = "linux")]
@@ -292,11 +292,8 @@ impl Os for Unix {
                 let Ok(mut session) = crate::proc::Session::pin_gate(pid.child_pid, start) else {
                     return Delivery::Gone;
                 };
-                return if matches!(session.signal(sig, true), Ok(sent) if sent > 0) {
-                    Delivery::Delivered
-                } else {
-                    Delivery::Gone
-                };
+                let (Ok(sent) | Err(crate::proc::Unidentified { sent })) = session.signal(sig, true);
+                return if sent > 0 { Delivery::Delivered } else { Delivery::Gone };
             }
             #[cfg(not(target_os = "linux"))]
             {

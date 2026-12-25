@@ -430,7 +430,7 @@ fn bearer_tokens_401() -> R {
 
     // Loopback http:// without an explicit host proxy bypasses ambient
     // HTTP_PROXY even when NO_PROXY is unset (a proxy cannot reach local loopback).
-    let dead_proxy_port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let dead_proxy_port = free_port()?;
     let direct_cfg = h_a.work("bearer-client-direct.toml");
     write_bearer_config(&direct_cfg, "local", &format!("http://127.0.0.1:{bp}"), None, None)?;
     let via_direct = Command::new(YCH)
@@ -483,7 +483,7 @@ fn bearer_tokens_401() -> R {
     let tls_host = tls_dir.path().join("host");
     std::fs::create_dir_all(&tls_host)?;
     let _ = keygen(&tls_host, "host")?;
-    let tls_port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let tls_port = free_port()?;
     let tok_tls = ych_auth::bearer::generate()?;
     std::fs::write(tls_host.join("authorized_clients"), "")?;
     std::fs::write(tls_host.join("tokens"), format!("sha256:{} name=tls\n", sha256_hex(tok_tls.as_bytes())))?;
@@ -705,7 +705,7 @@ fn plain_http_bearer_only_on_loopback() -> R {
     let _ = keygen(&host, "host")?;
     std::fs::write(host.join("authorized_clients"), "")?;
     std::fs::write(host.join("tokens"), "")?;
-    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let port = free_port()?;
 
     let bad_cases = [
         ("bearer_wildcard_v4", format!("[[listen]]\naddr = \"0.0.0.0:{port}\"\nauth = \"bearer\"\ntls = false\n")),
