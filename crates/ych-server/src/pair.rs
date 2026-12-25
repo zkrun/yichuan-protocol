@@ -26,7 +26,7 @@ pub(crate) enum Credential {
     Token(String),
 }
 
-/// The files `pair` changes, and the key clients known to this process.
+/// The files `pair` changes, and the last valid list of key clients.
 #[derive(Debug)]
 pub(crate) struct Pairing {
     clients_file: PathBuf,
@@ -39,11 +39,22 @@ impl Pairing {
         Self { clients_file, tokens_file, clients: RwLock::new(clients) }
     }
 
-    /// The client whose key made this connection. Pairing adds clients while
-    /// the daemon runs; edits by hand still need a restart.
-    pub(crate) fn identify(&self, cert: &rustls::pki_types::CertificateDer<'_>) -> Option<AuthorizedClient> {
+    /// The client with this key (spec §6.5). Read from the file at each
+    /// request, so that a new or revoked entry counts at once. While the file
+    /// is unreadable or invalid the last valid list stays in force: a slip in
+    /// an editor must not lock everyone out.
+    pub(crate) async fn identify(&self, fingerprint: &str) -> Option<AuthorizedClient> {
+        let read = match tokio::fs::read_to_string(&self.clients_file).await {
+            Ok(text) => crate::authorized_clients(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e.into()),
+        };
+        match read {
+            Ok(clients) => *self.clients.write().unwrap_or_else(|e| e.into_inner()) = clients,
+            Err(e) => eprintln!("ychd: {}: {e:#}; the last valid list stays in force", self.clients_file.display()),
+        }
         let clients = self.clients.read().unwrap_or_else(|e| e.into_inner());
-        ych_auth::identify(&clients, cert).cloned()
+        clients.iter().find(|c| c.fingerprint == fingerprint).cloned()
     }
 
     /// Work out the change while the code is still unused, so that a broken
@@ -54,42 +65,28 @@ impl Pairing {
             Credential::Key(fingerprint) => {
                 let text = read_or_empty(&self.clients_file)?;
                 let listed = ych_auth::parse_authorized_clients(&text)?;
-                match listed.into_iter().find(|c| c.fingerprint == *fingerprint) {
-                    // Added by hand since the daemon started.
-                    Some(client) => Plan::Listed(client),
-                    None => Plan::Add {
-                        file: self.clients_file.clone(),
-                        text: with_line(text, &format!("{fingerprint} name={name} role={role_name}")),
-                        client: Some(AuthorizedClient {
-                            fingerprint: fingerprint.clone(),
-                            name: name.to_owned(),
-                            role,
-                        }),
-                    },
+                if listed.iter().any(|c| c.fingerprint == *fingerprint) {
+                    Plan::Listed
+                } else {
+                    let line = format!("{fingerprint} name={name} role={role_name}");
+                    Plan::Add { file: self.clients_file.clone(), text: with_line(text, &line) }
                 }
             }
             Credential::Token(token) => {
                 let text = read_or_empty(&self.tokens_file)?;
                 bearer::parse_tokens(&text)?;
                 let line = format!("sha256:{} name={name} role={role_name}", bearer::hash(token));
-                Plan::Add { file: self.tokens_file.clone(), text: with_line(text, &line), client: None }
+                Plan::Add { file: self.tokens_file.clone(), text: with_line(text, &line) }
             }
         })
-    }
-
-    fn admit(&self, client: AuthorizedClient) {
-        let mut clients = self.clients.write().unwrap_or_else(|e| e.into_inner());
-        if !clients.iter().any(|c| c.fingerprint == client.fingerprint) {
-            clients.push(client);
-        }
     }
 }
 
 enum Plan {
-    /// The key is in the file, but not yet known to this process.
-    Listed(AuthorizedClient),
-    /// Write `text` to `file`; a key client is then also known in memory.
-    Add { file: PathBuf, text: String, client: Option<AuthorizedClient> },
+    /// The key was added to the file since this request was authenticated.
+    Listed,
+    /// Write `text` to `file`.
+    Add { file: PathBuf, text: String },
 }
 
 fn read_or_empty(path: &Path) -> Result<String> {
@@ -215,6 +212,86 @@ pub fn issue(state_dir: &Path, name: &str, role: Role, valid: Duration) -> Resul
     Ok(secret)
 }
 
+/// Who can use this host, or could with an unused code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Access {
+    /// `key`, `token` or `code`.
+    pub kind: &'static str,
+    /// Fingerprint, or hash of the token or code, as in the file.
+    pub id: String,
+    pub name: String,
+    pub role: Role,
+    pub expires: Option<u64>,
+}
+
+impl Access {
+    fn key(c: AuthorizedClient) -> Self {
+        Self { kind: "key", id: c.fingerprint, name: c.name, role: c.role, expires: None }
+    }
+
+    fn hashed(kind: &'static str, e: bearer::TokenEntry) -> Self {
+        Self { kind, id: format!("sha256:{}", e.sha256), name: e.name, role: e.role, expires: e.expires }
+    }
+
+    /// By name, or by the first characters of the id: `SHA256:` or `sha256:`
+    /// and at least eight more.
+    fn is(&self, who: &str) -> bool {
+        self.name == who || (who.len() >= 15 && self.id.starts_with(who))
+    }
+}
+
+/// `authorized_clients`, `tokens` and the unused codes, each with its parser.
+type AccessFile = (PathBuf, fn(&str) -> Result<Vec<Access>>);
+
+fn access_files(cfg: &crate::DaemonConfig) -> [AccessFile; 3] {
+    [
+        (cfg.authorized_clients.clone(), |t| {
+            Ok(ych_auth::parse_authorized_clients(t)?.into_iter().map(Access::key).collect())
+        }),
+        (cfg.tokens_path(), |t| Ok(bearer::parse_tokens(t)?.into_iter().map(|e| Access::hashed("token", e)).collect())),
+        (codes_file(&cfg.state_dir), |t| {
+            Ok(bearer::parse_tokens(t)?.into_iter().map(|e| Access::hashed("code", e)).collect())
+        }),
+    ]
+}
+
+/// Host-local (`ych clients`). Expired codes are left out.
+pub fn list(cfg: &crate::DaemonConfig) -> Result<Vec<Access>> {
+    let mut all = Vec::new();
+    for (path, parse) in access_files(cfg) {
+        all.extend(parse(&read_or_empty(&path)?).with_context(|| path.display().to_string())?);
+    }
+    all.retain(|a| a.kind != "code" || a.expires.is_some_and(|t| now() < t));
+    Ok(all)
+}
+
+/// Host-local (`ych revoke`): remove every entry of `who`; returns them. The
+/// daemon refuses them from the next request on (spec §6.5, §6.6).
+pub fn revoke(cfg: &crate::DaemonConfig, who: &str) -> Result<Vec<Access>> {
+    let _lock = lock(&cfg.state_dir)?;
+    // Codes first: whoever holds one could otherwise come back in between.
+    let mut files = access_files(cfg);
+    files.reverse();
+    let mut removed = Vec::new();
+    for (path, parse) in files {
+        let text = read_or_empty(&path)?;
+        parse(&text).with_context(|| path.display().to_string())?;
+        let mut kept = String::new();
+        let before = removed.len();
+        for line in text.lines() {
+            // One entry per line at most; none in comments and blank lines.
+            match parse(line)?.pop() {
+                Some(entry) if entry.is(who) => removed.push(entry),
+                _ => kept = with_line(kept, line),
+            }
+        }
+        if removed.len() > before {
+            write_atomic_private(&path, &kept)?;
+        }
+    }
+    Ok(removed)
+}
+
 /// This host's id, for the code (spec §8). Absent before the first start.
 pub fn host_id(state_dir: &Path) -> Option<String> {
     hostid::get(state_dir)
@@ -254,20 +331,13 @@ fn redeem(state: &State, headers: &hyper::HeaderMap, credential: &Credential, se
         .pairing
         .plan(credential, &entry.name, entry.role)
         .map_err(|e| internal("cannot read the registered clients", e))?;
-    let (file, text, client) = match plan {
-        Plan::Add { file, text, client } => (file, text, client),
-        Plan::Listed(client) => {
-            state.pairing.admit(client);
-            return Err(ErrorBody::new(ErrorCode::Exists, "this credential is already registered"));
-        }
+    let Plan::Add { file, text } = plan else {
+        return Err(ErrorBody::new(ErrorCode::Exists, "this credential is already registered"));
     };
     // Used up before it has any effect: a crash here costs a new code.
     write_atomic_private(&codes_file(&state.state_dir), &live_codes(&entries, now(), Some(&entry.sha256)))
         .map_err(|e| internal("cannot use up the pairing code", e))?;
     write_atomic_private(&file, &text).map_err(|e| internal("cannot store the new credential; make a new code", e))?;
-    if let Some(client) = client {
-        state.pairing.admit(client);
-    }
     match credential {
         Credential::Key(fingerprint) => eprintln!("ychd: paired client {} ({fingerprint})", entry.name),
         Credential::Token(_) => eprintln!("ychd: paired client {} (bearer token)", entry.name),
@@ -300,5 +370,31 @@ pub(crate) async fn handle(state: &std::sync::Arc<State>, credential: Credential
         Ok(Ok(())) => reply(Ok(crate::whoami(state))),
         Ok(Err(e)) => reply::<()>(Err(e)),
         Err(_) => reply::<()>(Err(ErrorBody::new(ErrorCode::Internal, "pairing failed"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn clients_follow_the_file() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("ych-clients-{}-{}", std::process::id(), now()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("authorized_clients");
+        let (a, b) = (ych_auth::Identity::generate()?.fingerprint()?, ych_auth::Identity::generate()?.fingerprint()?);
+        let pairing = Pairing::new(file.clone(), dir.join("tokens"), Vec::new());
+        assert!(pairing.identify(&a).await.is_none(), "no file, no client");
+        std::fs::write(&file, format!("{a} name=a role=ro\n"))?;
+        assert_eq!(pairing.identify(&a).await.map(|c| (c.name, c.role)), Some(("a".into(), Role::Ro)));
+        assert!(pairing.identify(&b).await.is_none());
+        std::fs::write(&file, format!("{b} name=b\nSHA256:broken\n"))?;
+        assert!(pairing.identify(&a).await.is_some() && pairing.identify(&b).await.is_none(), "last valid list");
+        std::fs::write(&file, format!("{b} name=b\n"))?;
+        assert!(pairing.identify(&a).await.is_none() && pairing.identify(&b).await.is_some());
+        std::fs::remove_file(&file)?;
+        assert!(pairing.identify(&b).await.is_none(), "no file, no client");
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
     }
 }

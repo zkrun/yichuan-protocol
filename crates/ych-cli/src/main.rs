@@ -29,6 +29,7 @@ use ych_proto::{
 };
 
 mod doctor;
+mod manage;
 mod pairing;
 mod schema;
 
@@ -132,6 +133,27 @@ enum Cmd {
     Up(pairing::UpOptions),
     /// On the host: make a one-time code that lets one agent connect
     Pair(pairing::PairOptions),
+    /// On the host: list who can use it
+    Clients {
+        /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
+        #[arg(long, value_name = "PATH")]
+        daemon_config: Option<PathBuf>,
+    },
+    /// On the host: refuse a client from now on
+    Revoke {
+        /// Name, or the start of the id, as `ych clients` prints them
+        client: String,
+        /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
+        #[arg(long, value_name = "PATH")]
+        daemon_config: Option<PathBuf>,
+    },
+    /// On a Linux host: remove the service again; keys, clients and history stay
+    #[cfg(target_os = "linux")]
+    Uninstall {
+        /// Also stop all running jobs and delete keys, clients and history
+        #[arg(long)]
+        purge: bool,
+    },
     /// Connect to a host with the code that `ych pair` printed there
     Join(pairing::JoinOptions),
     /// Internal (enroll.sh): keep an existing daemon.toml, adding a key
@@ -982,6 +1004,10 @@ async fn run(cli: Cli) -> Result<u8> {
         #[cfg(target_os = "linux")]
         Cmd::Up(opts) => pairing::up(&cli, opts).await,
         Cmd::Pair(opts) => pairing::pair(&cli, opts).await,
+        Cmd::Clients { daemon_config } => manage::clients(&cli, daemon_config.as_deref()),
+        Cmd::Revoke { client, daemon_config } => manage::revoke(&cli, daemon_config.as_deref(), client),
+        #[cfg(target_os = "linux")]
+        Cmd::Uninstall { purge } => manage::uninstall(&cli, *purge),
         Cmd::Join(opts) => pairing::join(&cli, opts).await,
         Cmd::EnrollConfig { daemon_toml, addr, out, bearer } => {
             enroll::existing_config(daemon_toml, *addr, out, *bearer)

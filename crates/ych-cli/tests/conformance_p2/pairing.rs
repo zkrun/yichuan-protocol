@@ -147,6 +147,75 @@ fn pair_prints_a_letter_for_the_agent() -> R {
     Ok(())
 }
 
+/// `ych clients` and `ych revoke` on the host, for both kinds of clients; the
+/// daemon follows without a restart.
+#[test]
+fn revoked_clients_are_refused_at_once() -> R {
+    let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
+    let url = format!("http://127.0.0.1:{}", h.bearer_port.ok_or("no bearer port")?);
+    let mut dirs = Vec::new();
+    for name in ["by-token", "by-code"] {
+        let code = code(&h, &["--url", &url, "--name", name])?;
+        let dir = new_dir(&h, name)?;
+        if name == "by-token" {
+            let out = client(&dir, &["join", &code])?;
+            assert!(out.status.success(), "{}", text(&out));
+        }
+        dirs.push((dir, code));
+    }
+    let listed = |h: &Harness| -> Res<Vec<(String, String)>> {
+        let out = h.ych_local(&["--json", "clients"])?;
+        assert!(out.status.success(), "{}", text(&out));
+        let all: Vec<serde_json::Value> = serde_json::from_slice(&out.stdout)?;
+        let field = |v: &serde_json::Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+        Ok(all.iter().map(|v| (field(v, "name"), field(v, "kind"))).collect())
+    };
+    let all = listed(&h)?;
+    for want in [("by-token", "token"), ("by-code", "code")] {
+        assert!(all.contains(&(want.0.into(), want.1.into())), "{want:?} missing in {all:?}");
+    }
+
+    let out = h.ych_local(&["revoke", "nobody"])?;
+    assert!(!out.status.success() && text(&out).contains("no client"), "{}", text(&out));
+    let out = client(&dirs[0].0, &["whoami", "t"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    for name in ["by-token", "by-code"] {
+        let out = h.ych_local(&["revoke", name])?;
+        assert!(out.status.success(), "{}", text(&out));
+    }
+    let out = client(&dirs[0].0, &["whoami", "t"])?;
+    assert!(!out.status.success() && text(&out).to_lowercase().contains("unauthorized"), "{}", text(&out));
+    let out = client(&dirs[1].0, &["join", &dirs[1].1])?;
+    assert!(!out.status.success() && text(&out).contains("used or expired"), "{}", text(&out));
+    assert!(!listed(&h)?.iter().any(|(name, _)| name.starts_with("by-")));
+    Ok(())
+}
+
+#[test]
+fn a_revoked_key_is_refused_at_once() -> R {
+    let h = Harness::start()?;
+    let dir = new_dir(&h, "leaver")?;
+    let out = client(&dir, &["join", &code(&h, &["--name", "leaver"])?])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let file = h.host_dir().join("authorized_clients");
+    std::fs::write(&file, format!("# kept\n{}", std::fs::read_to_string(&file)?))?;
+    let id = std::fs::read_to_string(&file)?
+        .lines()
+        .find(|l| l.contains("name=leaver"))
+        .and_then(|l| l.split(' ').next().map(str::to_owned))
+        .ok_or("no entry")?;
+    // The start of the id, as `ych clients` prints it, works like the name.
+    let out = h.ych_local(&["revoke", &id[..19]])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let left = std::fs::read_to_string(&file)?;
+    assert!(left.starts_with("# kept\n") && !left.contains("leaver"), "{left}");
+    let out = client(&dir, &["whoami", "t"])?;
+    assert!(!out.status.success() && text(&out).to_lowercase().contains("unauthorized"), "{}", text(&out));
+    // The client that was there before is not affected.
+    assert_eq!(h.call("whoami", &json!({}))?["host"], "t");
+    Ok(())
+}
+
 /// Trial T-01: a client without a route to the host learns that at once, what
 /// it needs, and that the code is still good. Nothing is left behind.
 #[test]

@@ -244,6 +244,26 @@ pub(super) struct UpOptions {
     /// How long the code can be used
     #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=1440))]
     minutes: u64,
+    /// Only update the installed daemon to this ych; make no code
+    #[arg(long, conflicts_with_all = ["addr", "url", "host_name", "minutes"])]
+    no_code: bool,
+}
+
+/// Where the installed daemon listens, and whether that is the listener for
+/// a public address: what `ych up` was told the first time.
+#[cfg(target_os = "linux")]
+fn installed_listener() -> Result<(IpAddr, bool)> {
+    let path = super::daemon_config_path(None)?;
+    let cfg = ych_server::DaemonConfig::load(&path).context("no daemon to update here; run `ych up`")?;
+    if let Some(l) = cfg.listen.iter().find(|l| l.auth == AuthMode::Key && l.use_tls() && l.addr.port() == 7022) {
+        return Ok((l.addr.ip(), false));
+    }
+    ensure!(
+        cfg.listen.iter().any(enroll::plain_bearer),
+        "{} has no listener that ych up manages; replace the binary yourself",
+        path.display()
+    );
+    Ok((std::net::Ipv4Addr::LOCALHOST.into(), true))
 }
 
 /// The local address to listen on: `--addr` if it is one of ours.
@@ -296,17 +316,19 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
     };
     ensure!(valid_name(&name), "the host name {name:?} cannot go into a code; pass --host-name");
     let public = opts.url.as_deref().map(public_url).transpose()?;
-    let ip = match &public {
-        Some(_) => std::net::Ipv4Addr::LOCALHOST.into(),
-        None => listen_ip(opts.addr.as_deref())?,
+    let (ip, bearer) = match &public {
+        _ if opts.no_code => installed_listener()?,
+        Some(_) => (std::net::Ipv4Addr::LOCALHOST.into(), true),
+        None => (listen_ip(opts.addr.as_deref())?, false),
     };
     if !cli.json {
         eprintln!("Installing ych as a service on {ip}; sudo may ask for your password.");
     }
-    enroll::install_here(&name, ip, public.is_some()).await?;
-    let listener = match &public {
-        Some(_) => bearer_listener(&ych_server::DaemonConfig::load(&super::daemon_config_path(None)?)?)?,
-        None => std::net::SocketAddr::new(ip, 7022),
+    enroll::install_here(&name, ip, bearer).await?;
+    let listener = if bearer {
+        bearer_listener(&ych_server::DaemonConfig::load(&super::daemon_config_path(None)?)?)?
+    } else {
+        std::net::SocketAddr::new(ip, 7022)
     };
     let deadline = Instant::now() + Duration::from_secs(15);
     while tokio::net::TcpStream::connect(listener).await.is_err() {
@@ -315,6 +337,13 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
             "the service does not answer on {listener}; see `journalctl -u ychd.service`"
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    if opts.no_code {
+        let version = env!("CARGO_PKG_VERSION");
+        super::print_json_or(cli, &serde_json::json!({ "version": version, "listen": listener.to_string() }), || {
+            format!("the daemon on {listener} is now ych {version}; its clients and running jobs stay")
+        });
+        return Ok(0);
     }
     if public.is_none() {
         if !cli.json {
@@ -374,10 +403,8 @@ async fn leads_to_a_daemon(url: &str) -> bool {
 }
 
 pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
-    let path = super::daemon_config_path(opts.daemon_config.as_deref())?;
-    let cfg = ych_server::DaemonConfig::load(&path)
-        .with_context(|| format!("cannot load daemon config {} (pass --daemon-config PATH)", path.display()))?;
-    ensure!(valid_name(&cfg.name), "the host name {:?} in {} cannot go into a code", cfg.name, path.display());
+    let cfg = super::manage::host_config(opts.daemon_config.as_deref(), "pair")?;
+    ensure!(valid_name(&cfg.name), "the host name {:?} in daemon.toml cannot go into a code", cfg.name);
     let (url, fp) = match &opts.url {
         Some(url) => {
             let url = public_url(url)?;
@@ -394,19 +421,6 @@ pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
     check_url(&url)?;
     if opts.url.is_none() && opts.addr.is_none() {
         say_who_can_connect(cli, &url, "ych pair")?;
-    }
-    // On Windows the state directory itself refuses other accounts (spec
-    // §12.3 "Private files and secrets").
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let owner = fs::metadata(&cfg.state_dir)
-            .with_context(|| format!("read {}; has the daemon been started?", cfg.state_dir.display()))?
-            .uid();
-        ensure!(
-            owner == ych_platform::shim::sudo::effective_uid(),
-            "run ych pair as the account of the daemon (uid {owner}), without sudo"
-        );
     }
     let host_id = ych_server::pair::host_id(&cfg.state_dir)
         .context("this host has no id yet; start the daemon once, then run ych pair again")?;

@@ -143,7 +143,9 @@ Sections 6.1–6.5 define key mode, 6.6 bearer mode. Each listener uses one mode
   pinned value and MUST abort otherwise.
 - 6.5 `authorized_clients`: one entry per line,
   `SHA256:<b64> [name=<name>] [role=admin|ro]`; `#` comments. Role `ro` may only
-  call ops with effects `read` (`403 forbidden` otherwise).
+  call ops with effects `read` (`403 forbidden` otherwise). Edits, including
+  revocation by deleting a line, apply from the next request without a
+  restart. While the file is invalid, the last valid list stays in force.
 - 6.6 **Bearer mode.** A listener with `auth = "bearer"` accepts
   `Authorization: Bearer <token>` and requests no client certificate.
   `tls = false` (plain HTTP) is only valid for bearer listeners on a
