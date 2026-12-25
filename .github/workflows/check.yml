@@ -86,6 +86,9 @@ jobs:
           set -o pipefail
           ./check 2>&1 | tee check.log
 
+      - name: Install and pair on this machine
+        run: .github/scripts/up-smoke.sh target/debug/ych
+
       - name: Summarize ./check
         id: summarize
         if: ${{ !cancelled() }}

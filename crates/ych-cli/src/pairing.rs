@@ -103,7 +103,13 @@ impl Code {
 
 /// The key listener's address as the agent reaches it.
 fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String> {
-    let mut listeners = cfg.listen.iter().filter(|l| l.auth == AuthMode::Key).map(|l| l.addr);
+    let listeners: Vec<_> = cfg.listen.iter().filter(|l| l.auth == AuthMode::Key).map(|l| l.addr).collect();
+    if let Some(ip) = addr.and_then(|a| a.parse().ok())
+        && let Some(own) = listeners.iter().find(|l| l.ip() == ip)
+    {
+        return Ok(format!("https://{own}"));
+    }
+    let mut listeners = listeners.into_iter();
     let first = listeners
         .next()
         .context("this host has no key listener; for a bearer host pass --url with its public https:// address")?;
@@ -117,6 +123,92 @@ fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String>
     let named = std::iter::once(first).chain(listeners).find(|a| !a.ip().is_unspecified());
     let addr = named.context("the key listener serves all addresses; pass --addr with the one the agent can reach")?;
     Ok(format!("https://{addr}"))
+}
+
+#[cfg(target_os = "linux")]
+#[derive(clap::Args, Debug)]
+pub(super) struct UpOptions {
+    /// Address or name of this host as the agent sees it (default: the
+    /// Tailscale address, else the address of the default route)
+    #[arg(long)]
+    addr: Option<String>,
+    /// Name of this host for the agent (default: the hostname)
+    #[arg(long, value_name = "NAME")]
+    host_name: Option<String>,
+}
+
+/// The local address to listen on: `--addr` if it is one of ours.
+#[cfg(target_os = "linux")]
+fn listen_ip(addr: Option<&str>) -> Result<std::net::IpAddr> {
+    use std::net::{IpAddr, UdpSocket};
+    if let Some(ip) = addr.and_then(|a| a.parse::<IpAddr>().ok()) {
+        ensure!(!ip.is_unspecified(), "--addr must be an address that the agent can connect to");
+        if UdpSocket::bind((ip, 0)).is_ok() {
+            return Ok(ip);
+        }
+    }
+    let tailscale =
+        std::process::Command::new("tailscale").args(["ip", "-4"]).stderr(std::process::Stdio::null()).output();
+    if let Ok(out) = tailscale
+        && out.status.success()
+        && let Some(ip) = String::from_utf8_lossy(&out.stdout).lines().next().and_then(|l| l.trim().parse().ok())
+    {
+        return Ok(ip);
+    }
+    // Connecting a UDP socket sends nothing; it only picks the route.
+    let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.connect("192.0.2.1:9").context("this host has no route to a network; pass --addr")?;
+    Ok(socket.local_addr()?.ip())
+}
+
+/// Install the daemon on this host and print a pairing code.
+#[cfg(target_os = "linux")]
+pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
+    ensure!(
+        Path::new("/run/systemd/system").is_dir(),
+        "ych up needs systemd; without it, run `ych daemon` yourself and then `ych pair`"
+    );
+    ensure!(
+        ych_platform::shim::sudo::effective_uid() != 0 || std::env::var_os("SUDO_USER").is_none(),
+        "run ych up without sudo, as the account that the agent's commands shall use; it calls sudo itself"
+    );
+    let name = match &opts.host_name {
+        Some(name) => name.clone(),
+        None => {
+            let full = fs::read_to_string("/proc/sys/kernel/hostname")?;
+            full.trim().split('.').next().unwrap_or_default().to_owned()
+        }
+    };
+    ensure!(valid_name(&name), "the host name {name:?} cannot go into a code; pass --host-name");
+    let ip = listen_ip(opts.addr.as_deref())?;
+    if !cli.json {
+        eprintln!("Installing ych as a service on {ip}, port 7022; sudo may ask for your password.");
+    }
+    enroll::install_here(&name, ip).await?;
+    let listener = std::net::SocketAddr::new(ip, 7022);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while tokio::net::TcpStream::connect(listener).await.is_err() {
+        ensure!(
+            Instant::now() < deadline,
+            "the service does not answer on {listener}; see `journalctl -u ychd.service`"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    if !cli.json {
+        eprintln!("The service runs. The agent's machine must be able to reach port 7022 (firewall, VPN).");
+    }
+    let addr = opts.addr.clone().unwrap_or_else(|| ip.to_string());
+    pair(
+        cli,
+        &PairOptions {
+            url: None,
+            addr: Some(addr),
+            name: None,
+            role: "admin".into(),
+            minutes: 10,
+            daemon_config: None,
+        },
+    )
 }
 
 pub(super) fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {

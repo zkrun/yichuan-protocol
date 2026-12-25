@@ -88,6 +88,9 @@ enum Cmd {
     },
     /// Install ychd over SSH and pin its host certificate
     Enroll(enroll::Options),
+    /// On a Linux host: install the daemon as a service and make a code for one agent
+    #[cfg(target_os = "linux")]
+    Up(pairing::UpOptions),
     /// On the host: make a one-time code that lets one agent connect
     Pair(pairing::PairOptions),
     /// Connect to a host with the code that `ych pair` printed there
@@ -908,6 +911,8 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(1)
         }
         Cmd::Enroll(opts) => enroll::run(&cli, opts).await,
+        #[cfg(target_os = "linux")]
+        Cmd::Up(opts) => pairing::up(&cli, opts).await,
         Cmd::Pair(opts) => pairing::pair(&cli, opts),
         Cmd::Join(opts) => pairing::join(&cli, opts).await,
         Cmd::EnrollConfig { daemon_toml, addr, out } => enroll::existing_config(daemon_toml, *addr, out),

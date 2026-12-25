@@ -85,7 +85,10 @@ fi
 fp=$("$tmp/ych" fp "$cert")
 test -z "$pin" || test "$pin" = "$fp" || exit 4
 
-if test ! -e authorized_clients || ! awk -v fp="$client" '$1 == fp { found=1 } END { exit !found }' authorized_clients; then
+# `ych up` names no client: pairing adds it later (spec §6.7).
+if test -z "$client"; then
+    test -e authorized_clients || : > "$tmp/clients"
+elif test ! -e authorized_clients || ! awk -v fp="$client" '$1 == fp { found=1 } END { exit !found }' authorized_clients; then
     if test -s authorized_clients; then
         cat authorized_clients > "$tmp/clients"
         printf '\n' >> "$tmp/clients"

@@ -23,6 +23,9 @@ leaves a working credential in the transcript.
 - Pairings, and the token commands, change files under one lock. `enroll.sh`
   does not take it: do not enroll and pair at the same moment.
 
+- `ych up` runs `enroll.sh` on the host itself, where sudo can ask for its
+  password, and then does what `ych pair` does. One installer, two ways in.
+
 ## Rejected
 - Handing out the credential itself, even with an expiry: it stays valid for
   whoever reads the chat first, and nobody notices.
