@@ -1,6 +1,6 @@
 # Yichuan protocol `ych/1` — specification
 
-- Revision: 4 (P3 contract, see STATUS.md for implementation progress)
+- Revision: 5 (rev 5 adds `pair`; see STATUS.md for implementation progress)
 - Status: normative for the sections below; the full outline is in
   `docs/design/规范大纲.md`, and sections not yet written are listed in §99.
 
@@ -22,6 +22,7 @@ answers `404 unsupported_op` to the ops and `501 unsupported_feature` to the
 | Profile | Operations | `exec` fields | Sections |
 |---|---|---|---|
 | `core` | `whoami` `hello` `exec` `job.wait` `job.get` `job.output` `job.list` `job.signal` | all not named below | 4–8, 11, 12 to 12.2, 12.7, 13, 14 |
+| `pairing` | `pair` | — | 6.7 |
 | `sessions` | `session.open` `session.get` `session.set` `session.list` `session.close` | `session` | 10 |
 | `inspect` | `job.lines` `host.info` `wait` | — | 12.8, 18.3, 19 |
 | `files` | `fs.stat` `fs.list` `fs.read` `fs.read_bytes` `fs.hash` `fs.write` `fs.edit` `fs.move` `fs.remove` `fs.mkdir` `put.begin` `put.chunk` `put.commit` `put.abort` `hist.list` `hist.get` `undo` `journal.verify` `op.get` | — | 7.1, 15, 16, 17 |
@@ -118,7 +119,7 @@ these duties; `docs/client.md` explains them with examples.
   once they know the id. If present and different from the server's,
   answer `409 host_mismatch` with `detail: {host, host_id}` and do
   nothing else. More than one value is `400 bad_request`.
-- 5.10 **Order of checks.** Authenticate (401), expected host (409),
+- 5.10 **Order of checks.** (`pair` from an unknown client: §6.7.) Authenticate (401), expected host (409),
   lockdown (423, §17.4), op and method (404/400), role (403),
   Idempotency-Key (400), then decode the body. Nothing runs before all
   checks pass, with one exception: right after authentication, before the
@@ -164,6 +165,29 @@ Sections 6.1–6.5 define key mode, 6.6 bearer mode. Each listener uses one mode
     (daemon config from `--daemon-config`, as in §17.4) appends the hash and prints the token only to a terminal; otherwise
     it requires `--out` (created with mode 0600). `token list` and
     `token revoke NAME` edit the same file.
+
+- 6.7 **Pairing** (rev 5, ADR-0020). `pair` — effects: idempotent. Args
+  `{code}` → the result of `whoami`. It registers the credential the request
+  is made with: in key mode the certificate, in bearer mode the token, which
+  the client generates in the format of §6.6.
+  - `pair` is the only op that an unknown credential may call. The server
+    MUST limit its body to 4 KiB and answer everything else with `401`.
+  - `code` is the secret of a pairing code: 32 random bytes in the format of
+    a token (§6.6). The server stores only its hash, with a name, a role and
+    an expiry, and MUST accept it at most once. A wrong, used or expired code
+    gets `401 unauthorized` with the same message.
+  - After the code, the server checks the expected host (§5.9) and lockdown
+    (§17.4); a request refused there does not use up the code. It then
+    removes the code durably, and only after that stores the credential, with
+    the name and role of the code.
+  - A credential that is already registered gets `409 exists` (`403` for
+    role `ro`, §5.10) and uses up nothing. After a lost reply, call `whoami`: `200` means paired.
+  - The client MUST check the server as in §1.2 item 1 before it sends the
+    code, and MUST NOT send the code anywhere but to the address it came with.
+  - Host-local `ych pair [--url URL] [--role ro] [--minutes N]` creates a
+    code and prints it for `ych join`:
+    `ychp1,<host name>,<url>,<fingerprint or ->,<host_id>,<secret>`. A `-`
+    means bearer mode.
 
 ## 7. Durable idempotency (ADR-0008)
 

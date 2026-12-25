@@ -162,7 +162,6 @@ fn p3_ops_registered() {
         assert_eq!(op.methods, ["POST"]);
         assert_eq!(op.binary, ops::Binary::No);
     }
-    assert_eq!(crate::REV, 4);
 }
 
 #[test]

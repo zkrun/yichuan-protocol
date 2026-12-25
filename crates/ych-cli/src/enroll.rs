@@ -101,7 +101,7 @@ pub(super) fn existing_config(snapshot: &Path, addr: std::net::SocketAddr, out: 
     Ok(0)
 }
 
-fn valid_pin(fp: &str) -> bool {
+pub(super) fn valid_pin(fp: &str) -> bool {
     fp.strip_prefix("SHA256:")
         .is_some_and(|b| b.len() == 43 && b.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/".contains(&c)))
 }
@@ -117,7 +117,7 @@ fn endpoint(dest: &str) -> Result<String> {
     }
 }
 
-fn create(path: &Path, contents: &str) -> Result<()> {
+pub(super) fn create(path: &Path, contents: &str) -> Result<()> {
     let mut opts = OpenOptions::new();
     #[cfg(unix)]
     {
@@ -130,7 +130,7 @@ fn create(path: &Path, contents: &str) -> Result<()> {
     Ok(())
 }
 
-fn identity(dir: &Path) -> Result<Identity> {
+pub(super) fn identity(dir: &Path) -> Result<Identity> {
     let cert = dir.join("client.cert.pem");
     let key = dir.join("client.key.pem");
     if !cert.try_exists()? && !key.try_exists()? {
@@ -244,6 +244,19 @@ async fn install(opts: &Options, client: &str, pin: &str) -> Result<String> {
     Ok(fp.to_owned())
 }
 
+/// Replace the client config, unless the new text does not parse.
+pub(super) fn replace_config(path: &Path, text: &str) -> Result<()> {
+    let tmp = path.with_file_name(format!(".enroll-{}.toml", std::process::id()));
+    create(&tmp, text)?;
+    let result = ClientConfig::load(&tmp)
+        .map_err(|_| anyhow::anyhow!("cannot append host to client config"))
+        .and_then(|_| Ok(fs::rename(&tmp, path)?));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
 pub(super) async fn run(cli: &super::Cli, opts: &Options) -> Result<u8> {
     let name = &opts.host;
     ensure!(
@@ -274,15 +287,7 @@ pub(super) async fn run(cli: &super::Cli, opts: &Options) -> Result<u8> {
         .context("SSH enrollment timed out")??;
     if pin.is_none() {
         text.push_str(&format!("\n[hosts.\"{name}\"]\nurl = \"{url}\"\nfp = \"{fp}\"\n"));
-        let tmp = dir.join(format!(".enroll-{}.toml", std::process::id()));
-        create(&tmp, &text)?;
-        let result = ClientConfig::load(&tmp)
-            .map_err(|_| anyhow::anyhow!("cannot append host to client config"))
-            .and_then(|_| Ok(fs::rename(&tmp, path)?));
-        if result.is_err() {
-            let _ = fs::remove_file(tmp);
-        }
-        result?;
+        replace_config(path, &text)?;
     }
     super::print_json_or(cli, &serde_json::json!({"host":name,"fp":fp}), || format!("{name} {fp}"));
     Ok(0)

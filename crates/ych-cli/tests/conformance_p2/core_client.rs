@@ -147,7 +147,7 @@ fn python_client_survives_a_lost_reply() -> R {
 }
 
 /// Read one request, send it to the daemon, return its path and the reply.
-fn relay(mut conn: &TcpStream, target: u16) -> Res<(String, Vec<u8>)> {
+pub(super) fn relay(mut conn: &TcpStream, target: u16) -> Res<(String, Vec<u8>)> {
     conn.set_read_timeout(Some(Duration::from_secs(20)))?;
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
