@@ -195,7 +195,7 @@ flowchart LR
 
 给 `yichuan-implementer`（新卡；替换卡片 ID）：
 
-> 在仓库 zkrun/yichuan 完成任务卡 docs/tasks/<卡片 ID>.md，按 AGENTS.md 和 docs/tasks/README.md 的流程做：先拉 main，在 STATUS.md 认领，分支 `task/<卡片 ID>`，只改卡上“可改”的文件，跑卡上列出的命令和 `./check`，按模板开 PR（实现者模型写 `deepseek-v4.1-flash via OpenChamber`）。卡上有“真机验收”就给 PR 打 `needs-hark` 标签并把步骤写进 PR。
+> 在仓库 zkrun/yichuan-protocol 完成任务卡 docs/tasks/<卡片 ID>.md，按 AGENTS.md 和 docs/tasks/README.md 的流程做：先拉 main，在 STATUS.md 认领，分支 `task/<卡片 ID>`，只改卡上“可改”的文件，跑卡上列出的命令和 `./check`，按模板开 PR（实现者模型写 `deepseek-v4.1-flash via OpenChamber`）。卡上有“真机验收”就给 PR 打 `needs-hark` 标签并把步骤写进 PR。
 
 给 `yichuan-implementer`（修复轮，按集成者裁决）：
 
@@ -203,11 +203,11 @@ flowchart LR
 
 给 `yichuan-reviewer`（第 1 轮；只读）：
 
-> 审查 zkrun/yichuan 的 PR #<编号>（task/<卡片 ID>，第 1 轮），按 docs/tasks/README.md 的“审查规则”做，对照卡片完成标准全面审。不要修改任何文件。审查记录发成 PR 评论，开头写“审查者模型：gpt-6.2-sol via OpenChamber”和审的提交号，最后一行写 `VERDICT: APPROVE`、`VERDICT: CONDITIONAL` 或 `VERDICT: CHANGES`。
+> 审查 zkrun/yichuan-protocol 的 PR #<编号>（task/<卡片 ID>，第 1 轮），按 docs/tasks/README.md 的“审查规则”做，对照卡片完成标准全面审。不要修改任何文件。审查记录发成 PR 评论，开头写“审查者模型：gpt-6.2-sol via OpenChamber”和审的提交号，最后一行写 `VERDICT: APPROVE`、`VERDICT: CONDITIONAL` 或 `VERDICT: CHANGES`。
 
 给 `yichuan-reviewer`（第 2 轮；只读）：
 
-> 复审 zkrun/yichuan 的 PR #<编号>（task/<卡片 ID>，第 2 轮，最后一轮）。只查两件事：① 集成者最新一条“集成者裁决：”的必改清单逐条是否闭合（按编号写“闭合”或“未闭合 + 原因”）；② 上次审查之后的提交 diff 有没有新引入回归。其他新发现写在末尾“转后续”一节，不影响结论。不要修改任何文件。开头写“审查者模型：gpt-6.2-sol via OpenChamber”和审的提交号，最后一行写 `VERDICT: APPROVE`（全部闭合、无新回归）或 `VERDICT: CHANGES`。
+> 复审 zkrun/yichuan-protocol 的 PR #<编号>（task/<卡片 ID>，第 2 轮，最后一轮）。只查两件事：① 集成者最新一条“集成者裁决：”的必改清单逐条是否闭合（按编号写“闭合”或“未闭合 + 原因”）；② 上次审查之后的提交 diff 有没有新引入回归。其他新发现写在末尾“转后续”一节，不影响结论。不要修改任何文件。开头写“审查者模型：gpt-6.2-sol via OpenChamber”和审的提交号，最后一行写 `VERDICT: APPROVE`（全部闭合、无新回归）或 `VERDICT: CHANGES`。
 
 ## 真机验收（`needs-hark`）
 
