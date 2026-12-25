@@ -230,7 +230,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>交给 agent 来装</h2>
-  <p class="lead">在主机上运行 <code>ych up</code>，它会装好服务，给出一行 <code>ych join</code>。把这一行填进信里，发给 agent。不用给它 SSH 密钥。</p>
+  <p class="lead">先确认 agent 的机器能连上主机的 7022 端口，两边都在你的 Tailscale 网络里最省事；连不上就看<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#接上一台主机">另外两种接法</a>。然后在主机上运行 <code>ych up</code>，它会装好服务，给出一行 <code>ych join</code>。把这一行填进信里，发给 agent。不用给它 SSH 密钥。</p>
   <div class="byhand">
     <h3>在主机上</h3>
 <pre tabindex="0" aria-label="在主机上运行的命令"><code><span class="cmd">f=ych-linux-$(uname -m)
@@ -255,7 +255,7 @@ https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md
       <h3>先准备好</h3>
       <ul>
         <li>一台带 systemd 的 Linux 主机，你能登录，也能用 <code>sudo</code></li>
-        <li>agent 所在的机器能连上主机的 7022 端口；两边都在你的 Tailscale 网络里最省事</li>
+        <li>云主机常常只知道自己的内网地址。agent 在外面的话，放行 7022 端口，改用 <code>./ych up --addr 公网地址</code></li>
       </ul>
       <p>Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
     </div>

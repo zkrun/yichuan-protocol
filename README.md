@@ -83,8 +83,19 @@ host.
 ## Connect a host
 
 Two commands, one on each side. You need a Linux host with systemd where you can
-use `sudo`, and the agent's machine must reach port 7022 on it. That is easiest
-when both are on your tailnet.
+use `sudo`.
+
+**First make sure that the agent's machine can connect to the host.** That decides
+the command for step 2:
+
+| Your case | Run on the host |
+|---|---|
+| Both on the same tailnet (easiest) or the same local network | `ych up` |
+| The host has a public address, and you can open TCP port 7022 in its firewall and cloud rules | `ych up --addr PUBLIC_ADDRESS` |
+| No port can be opened, or the agent can only use HTTPS | [set up a tunnel](deploy/cloudflare.md), then `ych up --url https://…` (from v0.3.0) |
+
+A cloud host often knows only its private address. Plain `ych up` then uses that
+one, and machines outside its network cannot connect.
 
 1. **On the agent's machine,** install `ych`. On Linux (x86_64 or aarch64, any distribution)
    download one file; `~/.local/bin` must be on your `PATH`:
@@ -110,7 +121,7 @@ when both are on your tailnet.
 
    ```sh
    curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
-   chmod +x ych && ./ych up
+   chmod +x ych && ./ych up      # or with the option from the table
    ```
 
    It installs the service (sudo may ask for your password) and prints a
