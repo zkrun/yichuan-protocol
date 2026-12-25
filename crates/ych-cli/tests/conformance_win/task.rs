@@ -26,8 +26,8 @@ use ych_platform::windows::service::test_support as svc;
 use ych_platform::windows::task as platform_task;
 use ych_platform::{EXIT_FILE, ExitInfo, OUT_FILE, PID_FILE, PidInfo};
 
-use super::harness::{R, Res, YCH, err_code};
-use super::service::{free_port, function_body, keygen, powershell_exe, service_lock, service_password, shells};
+use super::harness::{R, Res, YCH, err_code, free_port};
+use super::service::{function_body, keygen, powershell_exe, service_lock, service_password, shells};
 
 const SERVICE_NAME: &str = "ych";
 const STATE_STOPPED: u32 = 1;

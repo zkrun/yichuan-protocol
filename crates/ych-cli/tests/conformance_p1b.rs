@@ -3,13 +3,15 @@
 
 include!("../../ych-text/tests/view_vectors.rs");
 
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use ych_platform::joblog::{self, DEFAULT_HEAD_BYTES, DEFAULT_SEGMENT_BYTES, RotationLimits, STDERR, STDOUT, Writer};
 use ych_platform::{EXIT_FILE, ExitInfo};
+
+#[path = "util/port.rs"]
+mod port;
 
 type R = Result<(), Box<dyn std::error::Error>>;
 
@@ -24,7 +26,7 @@ struct DaemonHarness {
 impl DaemonHarness {
     fn start(budget_s: u64) -> Result<Self, Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
-        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let port = port::free_port()?;
         let host = dir.path().join("host");
         let client = dir.path().join("client");
         let host_fp = keygen(&host, "host")?;
@@ -1718,7 +1720,6 @@ fn agent_guide_smoke() {
 
 /// P1b-05 (spec §12.2). Own harness module to avoid clashing helpers.
 mod reap_background {
-    use std::net::TcpListener;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Output, Stdio};
     use std::time::{Duration, Instant};
@@ -1736,7 +1737,7 @@ mod reap_background {
     impl Harness {
         fn start(budget_s: u64) -> Result<Self, Box<dyn std::error::Error>> {
             let dir = tempfile::tempdir()?;
-            let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+            let port = super::port::free_port()?;
             let host = dir.path().join("host");
             let client = dir.path().join("client");
             let host_fp = keygen(&host, "host")?;
@@ -1987,7 +1988,7 @@ mod doctor_schema {
     impl Harness {
         fn start(budget_s: u64) -> Result<Self, Box<dyn std::error::Error>> {
             let dir = tempfile::tempdir()?;
-            let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+            let port = super::port::free_port()?;
             let host = dir.path().join("host");
             let client = dir.path().join("client");
             let host_fp = keygen(&host, "host")?;
@@ -2311,7 +2312,6 @@ fn wait_for_session(h: &session_harness::Harness, name: &str) -> Result<(), Box<
 
 /// P1b-06 harness (own module to keep the shared harness untouched).
 mod session_harness {
-    use std::net::TcpListener;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Output, Stdio};
     use std::time::{Duration, Instant};
@@ -2329,7 +2329,7 @@ mod session_harness {
     impl Harness {
         pub fn start(budget_s: u64) -> Result<Self, Box<dyn std::error::Error>> {
             let dir = tempfile::tempdir()?;
-            let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+            let port = super::port::free_port()?;
             let host = dir.path().join("host");
             let client = dir.path().join("client");
             let host_fp = keygen(&host, "host")?;

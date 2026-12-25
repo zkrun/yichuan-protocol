@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::io;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -17,14 +16,10 @@ use ych_platform::windows::fsx::same_dacl;
 use ych_proto::ErrorCode;
 use ych_proto::xfer::PUT_CHUNK;
 
-use super::harness::{YCH, err_code, keygen, sha256_hex};
+use super::harness::{YCH, err_code, free_port, keygen, sha256_hex};
 
 type R = Result<(), Box<dyn std::error::Error>>;
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
-
-fn free_port() -> Res<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
-}
 
 /// A daemon whose stderr is captured to a file, so tests can assert log lines
 /// (spec §12.3 "Files" requires the log to name kept backup/target paths).

@@ -2,10 +2,12 @@
 //! cases they cover). Each test starts a real daemon on a free loopback port
 //! and drives it through the `ych` binary, exactly as an AI agent would.
 
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
+
+#[path = "util/port.rs"]
+mod port;
 
 type R = Result<(), Box<dyn std::error::Error>>;
 
@@ -20,7 +22,7 @@ struct Harness {
 impl Harness {
     fn start(budget_s: u64) -> Result<Self, Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
-        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let port = port::free_port()?;
         let host = dir.path().join("host");
         let client = dir.path().join("client");
         let host_fp = keygen(&host, "host")?;

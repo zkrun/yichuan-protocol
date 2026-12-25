@@ -531,8 +531,8 @@ fn wait_timeout_stops_early() -> R {
     assert!(started.elapsed() < Duration::from_secs(5), "job wait ignored --timeout: {:?}", started.elapsed());
     assert_eq!(job_state(&h, &job)?, "running");
 
-    // Nothing listens on a port that was just released.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    // Nothing listens on this port.
+    let port = free_port()?;
     let addr = format!("127.0.0.1:{port}");
     let started = Instant::now();
     let out = h.ych(&["wait", "t", "--port", &addr, "--timeout", "1"], None)?;

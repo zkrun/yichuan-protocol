@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -33,9 +33,9 @@ pub struct Harness {
     daemon_env: Vec<(String, String)>,
 }
 
-fn free_port() -> Res<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
-}
+#[path = "../util/port.rs"]
+mod port;
+pub use port::free_port;
 
 impl Harness {
     pub fn start() -> Res<Self> {
@@ -79,19 +79,22 @@ impl Harness {
     }
 
     pub fn start_daemon(&mut self) -> R {
+        let log = self.dir.path().join("daemon.stderr");
         let child = Command::new(YCH)
             .arg("daemon")
             .arg(self.daemon_toml())
             .envs(self.daemon_env.iter().map(|(k, v)| (k, v)))
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(std::fs::File::create(&log)?)
             .spawn()?;
         self.daemon = Some(child);
         let deadline = Instant::now() + Duration::from_secs(10);
         for port in std::iter::once(self.port).chain(self.bearer_port) {
             while TcpStream::connect(("127.0.0.1", port)).is_err() {
-                if Instant::now() > deadline {
-                    return Err("daemon did not start".into());
+                let exited = self.daemon.as_mut().and_then(|d| d.try_wait().ok().flatten());
+                if exited.is_some() || Instant::now() > deadline {
+                    let stderr = std::fs::read_to_string(&log).unwrap_or_default();
+                    return Err(format!("daemon did not start on port {port} (exit: {exited:?}): {stderr}").into());
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
