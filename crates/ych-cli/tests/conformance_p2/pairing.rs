@@ -145,11 +145,12 @@ fn a_refused_pair_does_not_use_up_the_code() -> R {
     let r = http_plain(port, "POST", "/v1/whoami", &[("Authorization", auth.as_str())], &good)?;
     refused(&r, 401, "unauthorized")?;
 
-    let out = h.ych_local(&["lockdown"])?;
-    assert!(out.status.success(), "{}", text(&out));
+    // `ych lockdown` makes this file; on Windows only an installed service's
+    // account may run it (spec §17.4, §12.3).
+    let lock = h.state_dir().join("lockdown");
+    std::fs::write(&lock, "")?;
     refused(&pair(port, &mine, &[], &good)?, 423, "locked")?;
-    let out = h.ych_local(&["unlock"])?;
-    assert!(out.status.success(), "{}", text(&out));
+    std::fs::remove_file(&lock)?;
 
     let r = pair(port, &mine, &[], &good)?;
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
