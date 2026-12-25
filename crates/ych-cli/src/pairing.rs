@@ -2,9 +2,10 @@
 //! without SSH (spec §6.7, ADR-0020).
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use tokio::time::Instant;
 use ych_auth::{Identity, Role};
 use ych_client::{CallError, Client, ClientConfig, HostEntry};
 use ych_proto::{ErrorCode, PairArgs, WhoamiResult};

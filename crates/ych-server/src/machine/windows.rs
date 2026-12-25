@@ -349,6 +349,7 @@ mod tests {
             journal,
             locks: Arc::default(),
             connections: Arc::new(tokio::sync::Semaphore::new(64)),
+            pairing: crate::pair::Pairing::new(dir.join("authorized_clients"), dir.join("tokens"), Vec::new()),
         });
         Ok((state, Cleanup(dir)))
     }
