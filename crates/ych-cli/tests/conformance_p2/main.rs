@@ -32,6 +32,9 @@ mod machine;
 /// P2-11: job.lines (spec §12.8, §13.2 region starts).
 mod lines;
 
+/// The core profile: docs/client.md and examples/python (spec §1.1, §1.2).
+mod core_client;
+
 /// Contract checks that hold before any P2 card lands (W0-02).
 mod contract;
 

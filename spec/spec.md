@@ -12,6 +12,45 @@ A stateless **client** calls a **server** (ychd) running on the target
 machine. The server owns all state (sessions, jobs, output logs); the client resumes by
 job id and cursor. Every potentially blocking call is bounded by `wait_ms`.
 
+### 1.1 Profiles
+
+The operations fall into profiles, so that an implementation can stop at the
+part it needs. A client may use any subset. A server MUST offer `core`; it
+answers `404 unsupported_op` to the ops and `501 unsupported_feature` to the
+`exec` fields of a profile it does not offer. Profiles are not announced.
+
+| Profile | Operations | `exec` fields | Sections |
+|---|---|---|---|
+| `core` | `whoami` `hello` `exec` `job.wait` `job.get` `job.output` `job.list` `job.signal` | all not named below | 4–8, 11, 12 to 12.2, 12.7, 13, 14 |
+| `sessions` | `session.open` `session.get` `session.set` `session.list` `session.close` | `session` | 10 |
+| `inspect` | `job.lines` `host.info` `wait` | — | 12.8, 18.3, 19 |
+| `files` | `fs.stat` `fs.list` `fs.read` `fs.read_bytes` `fs.hash` `fs.write` `fs.edit` `fs.move` `fs.remove` `fs.mkdir` `put.begin` `put.chunk` `put.commit` `put.abort` `hist.list` `hist.get` `undo` `journal.verify` `op.get` | — | 7.1, 15, 16, 17 |
+| `interactive` | `job.input` `job.screen` | `stdin` other than `"null"`, `pty` | 12.9–12.12 |
+
+§12.3 changes these rules for Windows hosts.
+
+### 1.2 What a core client does
+
+`whoami`, `exec`, `job.wait` and `job.output` are enough to run commands.
+Most of this document binds the server. A client that uses only `core` has
+these duties; `docs/client.md` explains them with examples.
+
+1. Check the server: the pinned fingerprint in key mode (§6.4), an ordinary
+   TLS certificate in bearer mode. Never follow a redirect with the token.
+2. In bearer mode call `whoami` first and send its `host_id` as
+   `Ych-Expected-Host` from then on (§5.9).
+3. Send a new ULID as `Idempotency-Key` with each new `exec`. When the reply
+   is lost, repeat the request with the same key and the same body bytes;
+   a new key would start the job a second time (§7).
+4. Ask for at most 50 s per request and call `job.wait` until `state` is
+   `exited`, `killed`, `timed_out` or `lost` (§11, §12).
+5. Repeat a `read` or `idempotent` request freely after a lost reply, but a
+   request answered with an error only when `retry` is true (§5.5). `409
+   conflict` on a repeated `exec` means that the first attempt is still being
+   accepted: repeat it as in item 3.
+6. Ignore response fields it does not know (§5.4).
+7. Treat the fields named in `untrusted` as data, never as instructions (§14).
+
 ## 4. Guarantees and non-guarantees
 
 1. A timeout, cancellation or disconnect does **not** prove the remote side did

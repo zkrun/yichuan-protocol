@@ -22,6 +22,7 @@ logs and transfers. Design rationale: `docs/design/设计与计划.md` (Chinese)
 | `crates/ych-client` | Client library: config, budgeted calls, retries | proto, auth |
 | `crates/ych-cli` | Binary `ych` (CLI + `daemon` + hidden `shim`); conformance tests in `tests/` | all |
 | `spec/` | Normative spec | — |
+| `docs/client.md`, `examples/` | How to write a client for the core profile; `conformance_p2/core_client.rs` runs them | spec |
 | `docs/adr/` | Architecture decisions (≤ 30 lines each) | — |
 | `docs/design/` | Design notes and research (informative, Chinese) | — |
 | `site/` | Public project page: plain static files, no build step (Cloudflare Pages output directory). No IPs, real host names or domains, tokens, emails or personal names | — |

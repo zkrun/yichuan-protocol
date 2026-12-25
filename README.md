@@ -75,6 +75,8 @@ host.
 - Agents running remote commands: [usage guide](docs/AGENT.md), also in
   [Chinese](docs/AGENT.zh-CN.md).
 - Protocol: [spec/spec.md](spec/spec.md). Decisions: [docs/adr/](docs/adr/).
+- Your own client: [docs/client.md](docs/client.md) with `curl` and a small
+  [Python example](examples/python/ych_core.py).
 - Deployment: [Cloudflare Tunnel](deploy/cloudflare.md), [Windows](deploy/windows.md).
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 - Design notes (Chinese): [docs/design/](docs/design/).
