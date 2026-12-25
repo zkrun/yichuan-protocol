@@ -78,6 +78,75 @@ fn join_with_a_key_works_once() -> R {
     Ok(())
 }
 
+/// `ych` as a user runs it: no `--config`, only a home and a directory.
+fn at(home: &Path, cwd: &Path, args: &[&str]) -> Res<Output> {
+    let mut cmd = Command::new(YCH);
+    cmd.env("HOME", home).env_remove("YCH_CONFIG").env_remove("YCH_TOKEN").current_dir(cwd).args(args);
+    Ok(cmd.output()?)
+}
+
+/// A host joined in one directory works in all of them, and leaves nothing
+/// in any; `--here` keeps it in one directory, whose config then wins.
+#[test]
+fn join_works_from_every_directory() -> R {
+    let h = Harness::start()?;
+    let home = new_dir(&h, "home")?;
+    let (a, b, c) = (new_dir(&h, "a")?, new_dir(&h, "b")?, new_dir(&h, "c")?);
+    let out = at(&home, &a, &["whoami", "t"])?;
+    assert!(!out.status.success() && text(&out).contains("no host is connected yet"), "{}", text(&out));
+
+    let out = at(&home, &a, &["join", &code(&h, &[])?])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let dir = home.join(".config/ych/client");
+    for name in ["config.toml", "client.key.pem", "client.cert.pem"] {
+        assert!(dir.join(name).is_file(), "{name}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&dir)?.permissions().mode() & 0o777, 0o700);
+    }
+    let out = at(&home, &b, &["x", "t", "--", "hostname"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(dir.join("pending").is_dir(), "pending records are kept next to the config");
+    assert!(!a.join(".ych").exists() && !b.join(".ych").exists());
+
+    let out = at(&home, &c, &["join", &code(&h, &[])?, "--here", "--as", "near"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(c.join(".ych/config.toml").is_file());
+    let out = at(&home, &c, &["hosts"])?;
+    assert!(out.status.success() && text(&out).starts_with("near "), "{}", text(&out));
+    let out = at(&home, &c, &["whoami", "t"])?;
+    assert!(!out.status.success() && text(&out).contains("has: near"), "{}", text(&out));
+    let out = at(&home, &b, &["whoami", "t"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    Ok(())
+}
+
+/// What the owner forwards has the command with the code, how to get ych, and
+/// where the rules are.
+#[test]
+fn pair_prints_a_letter_for_the_agent() -> R {
+    let h = Harness::start()?;
+    let out = h.ych_local(&["pair", "--addr", "127.0.0.1"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let letter = String::from_utf8(out.stdout)?;
+    for want in ["\"t\"", "deploy/install.sh | sh", "ych x t -- ", "`ych guide`", "same network as 127.0.0.1"] {
+        assert!(letter.contains(want), "{want:?} missing in: {letter}");
+    }
+    let line = letter.lines().find_map(|l| l.trim().strip_prefix("ych join ")).ok_or("no ych join line")?;
+    let dir = new_dir(&h, "reader")?;
+    let out = client(&dir, &["join", line])?;
+    assert!(out.status.success(), "{}", text(&out));
+    for (args, file) in [
+        (&["guide"][..], include_str!("../../../../docs/AGENT.md")),
+        (&["guide", "--zh"][..], include_str!("../../../../docs/AGENT.zh-CN.md")),
+    ] {
+        assert_eq!(String::from_utf8(client(&dir, args)?.stdout)?, file);
+    }
+    Ok(())
+}
+
 /// Trial T-01: a client without a route to the host learns that at once, what
 /// it needs, and that the code is still good. Nothing is left behind.
 #[test]

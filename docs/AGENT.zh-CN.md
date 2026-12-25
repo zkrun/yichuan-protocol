@@ -1,4 +1,4 @@
-- 把 HOST 换成使用者提供的主机名，或从客户端配置的 `[hosts.名字]` 取名字。
+- 把 HOST 换成使用者提供的主机名，或从 `ych hosts` 列出的主机里取名字。
 - 把 JOB 换成返回的作业号（如 j7）。
 - 单条命令用 `ych x HOST -- 程序 参数...`，例如在项目目录跑测试用 `ych x HOST -- cargo test`。
 - 指定本次工作目录用 `ych x HOST --cwd 项目目录 -- cargo test`，相对路径从远端家目录算起。

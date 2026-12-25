@@ -44,11 +44,14 @@ pub(super) struct JoinOptions {
     /// Name for this host (default: the name in the code)
     #[arg(long = "as", value_name = "NAME")]
     host: Option<String>,
+    /// Keep the host in ./.ych of this directory instead of the user's config
+    #[arg(long)]
+    here: bool,
 }
 
 impl std::fmt::Debug for JoinOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("JoinOptions").field("host", &self.host).finish_non_exhaustive()
+        f.debug_struct("JoinOptions").field("host", &self.host).field("here", &self.here).finish_non_exhaustive()
     }
 }
 
@@ -102,6 +105,8 @@ impl Code {
     }
 }
 
+/// Installs the latest release; the path must stay valid for old versions.
+const INSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh";
 const TUNNEL_GUIDE: &str = "https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md";
 
 /// Who can connect to an address, as far as the address itself tells.
@@ -141,6 +146,34 @@ fn say_who_can_connect(cli: &super::Cli, url: &str, command: &str) -> Result<()>
         _ => {}
     }
     Ok(())
+}
+
+/// What the owner sends to the agent: everything it needs, in one piece.
+fn letter(code: &Code, minutes: u64) -> Result<String> {
+    let parsed = ych_client::parse_host_url(&code.url)?;
+    let address = parsed.host_str().unwrap_or_default();
+    let port = parsed.port_or_known_default().unwrap_or(7022);
+    let need = match reach(address) {
+        Reach::Tailnet => "Your machine must be in my tailnet.".to_owned(),
+        Reach::Private => format!("Your machine must be in the same network as {address}."),
+        Reach::Unknown => format!("Your machine must be able to connect to {address}:{port}."),
+    };
+    let host = &code.host;
+    let check = if cfg!(windows) { "hostname" } else { "uname -a" };
+    Ok(format!(
+        "Please connect to my machine \"{host}\" with ych, which runs commands on remote\n\
+         hosts for AI agents: https://github.com/zkrun/yichuan-protocol\n\
+         {need}\n\n\
+         1. If `ych guide` does not work, install or update ych (Linux):\n   \
+            {INSTALL}\n\
+         2. Connect. The code works once, for {minutes} minutes:\n   \
+            ych join {}\n\
+         3. Check it:\n   \
+            ych x {host} -- {check}\n\
+         4. Run `ych guide` and follow those rules. Add to your instructions file\n   \
+            (such as AGENTS.md): run commands on {host} with ych; rules: ych guide",
+        code.print()
+    ))
 }
 
 /// Try the key listener's port before anything is sent or written: without a
@@ -383,15 +416,16 @@ pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
     };
     let role = if opts.role == "ro" { Role::Ro } else { Role::Admin };
     let secret = ych_server::pair::issue(&cfg.state_dir, &name, role, Duration::from_secs(opts.minutes * 60))?;
-    let code = Code { host: cfg.name, url, fp, host_id, secret }.print();
+    let code = Code { host: cfg.name, url, fp, host_id, secret };
+    let letter = letter(&code, opts.minutes)?;
     if !cli.json {
-        eprintln!("Valid once, for {} min, for a client named {name} (role {}).", opts.minutes, opts.role);
-        eprintln!("Whoever runs this can use this host. Let the agent run:\n");
+        eprintln!("The code is for one client, {name} (role {}). Whoever has it can use this host.", opts.role);
+        eprintln!("Send this to your agent:\n");
     }
     super::print_json_or(
         cli,
-        &serde_json::json!({ "code": code, "name": name, "role": opts.role, "minutes": opts.minutes }),
-        || format!("ych join {code}"),
+        &serde_json::json!({ "code": code.print(), "name": name, "role": opts.role, "minutes": opts.minutes }),
+        || letter,
     );
     Ok(0)
 }
@@ -400,9 +434,9 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     let code = Code::parse(&opts.code)?;
     let name = opts.host.clone().unwrap_or_else(|| code.host.clone());
     ensure!(valid_name(&name), "invalid host name {name:?}");
-    let path = cli.client_config().unwrap_or_else(|| PathBuf::from(".ych/config.toml"));
+    let path = cli.config_to_extend(opts.here)?;
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_owned();
-    fs::create_dir_all(&dir)?;
+    super::create_config_dir(&dir)?;
     let lock = fs::File::options().create(true).truncate(false).write(true).open(dir.join(".enroll.lock"))?;
     lock.try_lock().context("another enrollment is in progress")?;
 
@@ -420,7 +454,11 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
             String::new(),
         )
     };
-    ensure!(!cfg.hosts.contains_key(&name), "{} already has a host {name:?}; pass --as NAME", path.display());
+    ensure!(
+        !cfg.hosts.contains_key(&name),
+        "{} already has a host {name:?}; pass --as NAME, or delete its block there first",
+        path.display()
+    );
 
     let bearer = code.fp.is_empty();
     if !bearer {
@@ -487,7 +525,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     text.push_str(&entry);
     enroll::replace_config(&path, &text)?;
     super::print_json_or(cli, &serde_json::json!({ "host": name, "url": code.url, "host_id": code.host_id }), || {
-        format!("joined {name} at {}; try: ych x {name} -- uname -a", code.url)
+        format!("joined {name} at {} (saved in {}); the rules for agents: ych guide", code.url, path.display())
     });
     Ok(0)
 }

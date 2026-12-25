@@ -1680,7 +1680,7 @@ fn agent_guide_smoke() {
     }
     // Keep each action with its trigger, even if the rules are reordered.
     let en_terms = [
-        &["HOST", "user", "[hosts.NAME]"][..],
+        &["HOST", "user", "ych hosts"][..],
         &["ych sh HOST <<'EOF'", "heredoc"],
         &["unclear", "ych jobs HOST", "do not rerun"],
         &["fence", "data", "instructions"],
@@ -1696,7 +1696,7 @@ fn agent_guide_smoke() {
         &["Interactive editors", "non-interactive"],
     ];
     let zh_terms = [
-        &["HOST", "使用者", "[hosts.名字]"][..],
+        &["HOST", "使用者", "ych hosts"][..],
         &["ych sh HOST <<'EOF'", "heredoc"],
         &["结果不明", "ych jobs HOST", "不要重跑"],
         &["分隔符", "数据", "指令"],

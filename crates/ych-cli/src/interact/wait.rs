@@ -213,7 +213,7 @@ fn quote_arg(arg: &str) -> String {
 /// The command that continues the same conditions after the budget ran out.
 fn resume_command(cli: &Cli, host: &str, job: Option<&str>, opts: &WaitOpts) -> String {
     let mut parts = vec!["ych".to_owned()];
-    if let Some(c) = cli.client_config() {
+    if let Some(c) = cli.explicit_config() {
         parts.push("--config".into());
         parts.push(quote_arg(&c.display().to_string()));
     }

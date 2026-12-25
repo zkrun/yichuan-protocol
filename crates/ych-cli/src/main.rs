@@ -35,7 +35,8 @@ mod schema;
 #[derive(Parser, Debug)]
 #[command(name = "ych", version, about = "驿传 Yichuan: remote execution for AI agents")]
 struct Cli {
-    /// Client config (default: $YCH_CONFIG or ./.ych/config.toml; an empty YCH_CONFIG is ignored)
+    /// Client config (default: $YCH_CONFIG, else ./.ych/config.toml if it exists, else
+    /// ~/.config/ych/client/config.toml; an empty YCH_CONFIG is ignored)
     #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Print raw JSON results
@@ -46,11 +47,49 @@ struct Cli {
 }
 
 impl Cli {
-    /// Client config path: explicit `--config`, else a non-empty `YCH_CONFIG`.
-    /// `None` means the caller uses the default `./.ych/config.toml`.
-    fn client_config(&self) -> Option<PathBuf> {
+    /// Client config path from `--config`, else from a non-empty `YCH_CONFIG`.
+    fn explicit_config(&self) -> Option<PathBuf> {
         self.config.clone().or_else(|| std::env::var_os("YCH_CONFIG").filter(|v| !v.is_empty()).map(PathBuf::from))
     }
+
+    /// The client config to use: the explicit one, else the one of this
+    /// directory if there is one, else the user's.
+    fn client_config(&self) -> PathBuf {
+        self.explicit_config().unwrap_or_else(|| {
+            let local = PathBuf::from(LOCAL_CONFIG);
+            if local.exists() { local } else { user_config().unwrap_or(local) }
+        })
+    }
+
+    /// Where `ych join` and `ych enroll` add a host; `here` is `--here`.
+    fn config_to_extend(&self, here: bool) -> Result<PathBuf> {
+        if !here {
+            return Ok(self.client_config());
+        }
+        ensure!(self.config.is_none(), "pass either --here or --config PATH");
+        Ok(PathBuf::from(LOCAL_CONFIG))
+    }
+}
+
+const LOCAL_CONFIG: &str = ".ych/config.toml";
+
+/// `client/` keeps it apart from a daemon of the same account.
+fn user_config() -> Option<PathBuf> {
+    Some(home_dir()?.join(".config/ych/client/config.toml"))
+}
+
+fn home_dir() -> Option<PathBuf> {
+    let set = |name| std::env::var_os(name).filter(|v| !v.is_empty());
+    set("HOME").or_else(|| set("USERPROFILE")).map(PathBuf::from)
+}
+
+/// Create the directory of a client config, for this account only.
+fn create_config_dir(dir: &Path) -> Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(dir).with_context(|| format!("create {}", dir.display()))
 }
 
 #[derive(clap::Args, Debug)]
@@ -323,10 +362,16 @@ enum Cmd {
     Call { host: String, op: String },
     /// Diagnose proxy, DNS, TLS pinning, whoami, clock skew and hello cache
     Doctor { host: String },
-    /// Resolve unfinished mutating requests recorded in .ych/pending
+    /// Resolve unfinished mutating requests recorded by this client
     Pending {
         /// Only query this host (default: every host in the config)
         host: Option<String>,
+    },
+    /// Print the rules for agents that use ych (docs/AGENT.md of this version)
+    Guide {
+        /// In Chinese (docs/AGENT.zh-CN.md)
+        #[arg(long)]
+        zh: bool,
     },
     /// Print machine-readable op specs (all ops, or one OP)
     Schema { op: Option<String> },
@@ -847,14 +892,23 @@ fn run_daemonctl(daemon_config: Option<&Path>, action: &str) -> Result<u8> {
     unreachable!("daemonctl action {action:?} was validated by try_daemonctl")
 }
 
-fn client_config(path: Option<&Path>) -> Result<ClientConfig> {
-    let path = path.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(".ych/config.toml"));
+fn load_client_config(cli: &Cli) -> Result<ClientConfig> {
+    let path = cli.client_config();
+    ensure!(
+        cli.explicit_config().is_some() || path.exists(),
+        "no host is connected yet: neither ./{LOCAL_CONFIG} nor {} exists. Run `ych join CODE` with the code that \
+         `ych up` or `ych pair` printed on the host",
+        user_config().unwrap_or(path).display()
+    );
     ClientConfig::load(&path)
 }
 
 fn connect_budget(cli: &Cli, host: &str, bg: bool) -> Result<Client> {
-    let path = cli.client_config();
-    let cfg = client_config(path.as_deref())?;
+    let cfg = load_client_config(cli)?;
+    if !cfg.hosts.contains_key(host) {
+        let known: Vec<_> = cfg.hosts.keys().map(String::as_str).collect();
+        bail!("unknown host {host:?}; {} has: {}", cli.client_config().display(), known.join(", "));
+    }
     let budget = if bg { std::time::Duration::from_secs(20 * 60) } else { cfg.budget() };
     Client::new(&cfg, host, Instant::now() + budget)
 }
@@ -901,6 +955,14 @@ fn api<T>(r: Result<T, CallError>) -> Result<T> {
 }
 
 async fn run(cli: Cli) -> Result<u8> {
+    // Cached answers and pending requests belong to the config; those of the
+    // user's config must not be scattered over the directories it is used in.
+    if cli.explicit_config().is_none()
+        && let Some(path) = user_config().filter(|p| *p == cli.client_config())
+        && let Some(dir) = path.parent()
+    {
+        ych_client::set_state_dir(dir.to_owned());
+    }
     match &cli.cmd {
         #[cfg(any(target_os = "linux", windows))]
         Cmd::Secret { action: Secret::Set { name, state_dir } } => {
@@ -1334,11 +1396,15 @@ async fn run(cli: Cli) -> Result<u8> {
             }
         }
         Cmd::Doctor { host } => {
-            let path = cli.client_config();
-            let cfg = client_config(path.as_deref())?;
+            let cfg = load_client_config(&cli)?;
             doctor::run(&cfg, host).await
         }
         Cmd::Pending { host } => run_pending(&cli, host.as_deref()).await,
+        Cmd::Guide { zh } => {
+            let (en, cn) = (include_str!("../../../docs/AGENT.md"), include_str!("../../../docs/AGENT.zh-CN.md"));
+            out!("{}", if *zh { cn } else { en });
+            Ok(0)
+        }
         Cmd::Schema { op } => {
             schema::run(op.as_deref())?;
             Ok(0)
@@ -1370,7 +1436,7 @@ fn resume_cmd(
     bg: bool,
 ) -> String {
     let mut parts = vec!["ych".to_owned()];
-    if let Some(c) = cli.client_config() {
+    if let Some(c) = cli.explicit_config() {
         parts.push(format!("--config {}", c.display()));
     }
     parts.push(sub.to_owned());
@@ -1594,9 +1660,8 @@ fn pending_label(result: &ych_proto::hist::OpGetResult, key: &str) -> String {
 }
 
 async fn run_pending(cli: &Cli, only_host: Option<&str>) -> Result<u8> {
-    let path = cli.client_config();
-    let cfg = client_config(path.as_deref())?;
-    let records = ych_client::pending::list(Path::new(ych_client::pending::DIR))?;
+    let cfg = load_client_config(cli)?;
+    let records = ych_client::pending::list(&ych_client::pending::dir())?;
     if records.is_empty() {
         if cli.json {
             outln!("[]");
@@ -1747,10 +1812,7 @@ fn daemon_config_path(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(p) = explicit {
         return Ok(p.to_path_buf());
     }
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("pass --daemon-config DAEMON_TOML"))?;
+    let home = home_dir().ok_or_else(|| anyhow!("pass --daemon-config DAEMON_TOML"))?;
     Ok(home.join(".config/ych/daemon.toml"))
 }
 
@@ -1875,8 +1937,8 @@ fn run_token(cli: &Cli, daemon_config: Option<&Path>, action: &TokenCmd) -> Resu
 }
 
 async fn run_hosts(cli: &Cli, relearn: Option<&str>) -> Result<u8> {
-    let cfg_path = cli.client_config().unwrap_or_else(|| PathBuf::from(".ych/config.toml"));
-    let mut cfg = ClientConfig::load(&cfg_path)?;
+    let cfg_path = cli.client_config();
+    let mut cfg = load_client_config(cli)?;
     let Some(host) = relearn else {
         let items: Vec<_> = cfg
             .hosts

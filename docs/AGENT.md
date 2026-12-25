@@ -1,4 +1,4 @@
-- Replace HOST with the host name the user gives you, or take a name from `[hosts.NAME]` in the client config.
+- Replace HOST with the host name the user gives you, or take a name from the list that `ych hosts` prints.
 - Replace JOB with the job id you get back (such as j7).
 - Run a single command with `ych x HOST -- program args...`; for example, run the tests of a project with `ych x HOST -- cargo test`.
 - Set the working directory of one call with `ych x HOST --cwd PROJECT_DIR -- cargo test`; relative paths start at the remote home directory.
