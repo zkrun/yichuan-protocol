@@ -46,7 +46,7 @@ case "$out" in *"exit=0"*"$(uname -m)"*) ;; *) fail "unexpected output: $out";; 
 rc=0
 out=$("$ych" x local --no-wait -- sh -c 'sleep 2; echo late; exit 7') || rc=$?
 [ "$rc" = 75 ] || fail "--no-wait: exit $rc, want 75"
-job=$(printf '%s\n' "$out" | sed -n '1s/^. local \(j[0-9]*\) .*/\1/p')
+job=$(printf '%s\n' "$out" | sed -n '1s/^[^ ]* local \(j[0-9]*\) .*/\1/p')
 [ -n "$job" ] || fail "no job id in: $out"
 rc=0
 out=$("$ych" wait local "$job") || rc=$?
