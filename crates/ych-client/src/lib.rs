@@ -220,6 +220,12 @@ impl Client {
         Self::with_bearer_token(cfg, host, deadline, token)
     }
 
+    /// A bearer client that sends no token, whatever the environment holds:
+    /// to see whether an address leads to a daemon (it answers 401).
+    pub fn without_token(cfg: &ClientConfig, host: &str, deadline: Instant) -> Result<Self> {
+        Self::with_bearer_token(cfg, host, deadline, None)
+    }
+
     /// [`new`](Self::new) with the bearer token given explicitly instead of
     /// read from `YCH_TOKEN` (tests). Key mode ignores it.
     pub(crate) fn with_bearer_token(
