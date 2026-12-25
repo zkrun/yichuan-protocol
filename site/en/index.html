@@ -230,7 +230,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>Let your agent set it up</h2>
-  <p class="lead">Run <code>ych up</code> on the host. It installs the service and prints one <code>ych join</code> line. Put that line into the letter and send it to your agent. No SSH key needed.</p>
+  <p class="lead">First make sure the agent’s machine can connect to port 7022 on the host. That is easiest when both are on your tailnet; if it cannot, there are <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.md#connect-a-host">two other ways</a>. Then run <code>ych up</code> on the host. It installs the service and prints one <code>ych join</code> line. Put that line into the letter and send it to your agent. No SSH key needed.</p>
   <div class="byhand">
     <h3>On the host</h3>
 <pre tabindex="0" aria-label="Commands to run on the host"><code><span class="cmd">f=ych-linux-$(uname -m)
@@ -255,7 +255,7 @@ Keep this rule in your instructions file.</code></pre>
       <h3>Have this ready</h3>
       <ul>
         <li>A Linux host with systemd where you can log in and use <code>sudo</code></li>
-        <li>Port 7022 on the host, reachable from the agent’s machine; easiest when both are on your tailnet</li>
+        <li>A cloud host often knows only its private address. For an agent outside, open port 7022 and use <code>./ych up --addr PUBLIC_ADDRESS</code></li>
       </ul>
       <p>Windows hosts run jobs and edit files but take no interactive input yet. They have <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">their own guide</a> (in Chinese).</p>
     </div>

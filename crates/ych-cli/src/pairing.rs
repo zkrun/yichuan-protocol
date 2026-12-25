@@ -1,6 +1,7 @@
 //! `ych pair` (on the host) and `ych join` (on the client): connect an agent
 //! without SSH (spec §6.7, ADR-0020).
 use std::fs;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -101,6 +102,74 @@ impl Code {
     }
 }
 
+const TUNNEL_GUIDE: &str = "https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md";
+
+/// Who can connect to an address, as far as the address itself tells.
+#[derive(Debug, PartialEq, Eq)]
+enum Reach {
+    Tailnet,
+    Private,
+    /// A public address or a name.
+    Unknown,
+}
+
+fn reach(host: &str) -> Reach {
+    let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>() else { return Reach::Unknown };
+    match ip.to_canonical() {
+        IpAddr::V4(ip) if ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64 => Reach::Tailnet,
+        IpAddr::V6(ip) if ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0] => Reach::Tailnet,
+        IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() || ip.is_loopback() => Reach::Private,
+        IpAddr::V6(ip) if ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_loopback() => Reach::Private,
+        _ => Reach::Unknown,
+    }
+}
+
+/// Tell the owner who can use a code for `url`, an address that ych chose.
+/// `command` is the one to run again with another address.
+fn say_who_can_connect(cli: &super::Cli, url: &str, command: &str) -> Result<()> {
+    let parsed = ych_client::parse_host_url(url)?;
+    let host = parsed.host_str().unwrap_or_default();
+    match reach(host) {
+        Reach::Private => eprintln!(
+            "warning: {host} is a private address: only machines in the same network can use this code.\n\
+             For an agent elsewhere, run one of these instead:\n  \
+             {command} --addr PUBLIC_ADDRESS   (port {} open to the internet)\n  \
+             {command} --url https://...       (through a tunnel, no open port: {TUNNEL_GUIDE})",
+            parsed.port_or_known_default().unwrap_or(7022)
+        ),
+        Reach::Tailnet if !cli.json => eprintln!("{host} is a Tailscale address: the agent must be in your tailnet."),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Try the key listener's port before anything is sent or written: without a
+/// route, the calls below would only wait. Key mode never uses a proxy.
+async fn check_connection(url: &str) -> Result<()> {
+    let parsed = ych_client::parse_host_url(url)?;
+    let host = parsed.host_str().unwrap_or_default();
+    let port = parsed.port_or_known_default().unwrap_or(7022);
+    let connect = tokio::net::TcpStream::connect((host.trim_start_matches('[').trim_end_matches(']'), port));
+    let error = match tokio::time::timeout(Duration::from_secs(10), connect).await {
+        Ok(Ok(_)) => return Ok(()),
+        Ok(Err(e)) => e.to_string(),
+        Err(_) => "no answer within 10 s".to_owned(),
+    };
+    let need = match reach(host) {
+        Reach::Tailnet => "That is a Tailscale address: this machine must be in the same tailnet.".to_owned(),
+        Reach::Private => "That is a private address: this machine must be in the same network.".to_owned(),
+        Reach::Unknown => {
+            format!("Port {port} must be open in the host's firewall and in the rules of its cloud or router.")
+        }
+    };
+    bail!(
+        "cannot connect to {host}:{port}: {error}. This attempt did not use up the code.\n{need}\n\
+         If that is not possible, the owner runs one of these on the host and sends the new code:\n  \
+         ych up --addr PUBLIC_ADDRESS   (port {port} open to the internet)\n  \
+         ych up --url https://...       (through a tunnel, no open port: {TUNNEL_GUIDE})"
+    )
+}
+
 /// The key listener's address as the agent reaches it.
 fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String> {
     let listeners: Vec<_> = cfg.listen.iter().filter(|l| l.auth == AuthMode::Key).map(|l| l.addr).collect();
@@ -146,17 +215,22 @@ pub(super) struct UpOptions {
 
 /// The local address to listen on: `--addr` if it is one of ours.
 #[cfg(target_os = "linux")]
-fn listen_ip(addr: Option<&str>) -> Result<std::net::IpAddr> {
-    use std::net::{IpAddr, UdpSocket};
-    if let Some(ip) = addr.and_then(|a| a.parse::<IpAddr>().ok()) {
+fn listen_ip(addr: Option<&str>) -> Result<IpAddr> {
+    use std::net::UdpSocket;
+    let given = addr.and_then(|a| a.parse::<IpAddr>().ok());
+    if let Some(ip) = given {
         ensure!(!ip.is_unspecified(), "--addr must be an address that the agent can connect to");
         if UdpSocket::bind((ip, 0)).is_ok() {
             return Ok(ip);
         }
     }
+    // An address that is not ours is translated by a router, which forwards to
+    // the address of the default route, never to the Tailscale one.
+    let translated = given.is_some() && addr.is_some_and(|a| reach(a) != Reach::Tailnet);
     let tailscale =
         std::process::Command::new("tailscale").args(["ip", "-4"]).stderr(std::process::Stdio::null()).output();
-    if let Ok(out) = tailscale
+    if !translated
+        && let Ok(out) = tailscale
         && out.status.success()
         && let Some(ip) =
             String::from_utf8_lossy(&out.stdout).lines().next().and_then(|l| l.trim().parse::<IpAddr>().ok())
@@ -209,8 +283,13 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    if !cli.json && public.is_none() {
-        eprintln!("The service runs. The agent's machine must be able to reach port 7022 (firewall, VPN).");
+    if public.is_none() {
+        if !cli.json {
+            eprintln!("The service runs. The agent's machine must be able to connect to port 7022 of this host.");
+        }
+        if opts.addr.is_none() {
+            say_who_can_connect(cli, &format!("https://{listener}"), "ych up")?;
+        }
     }
     let addr = public.is_none().then(|| opts.addr.clone().unwrap_or_else(|| ip.to_string()));
     pair(
@@ -280,6 +359,9 @@ pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
         None => (key_url(&cfg, opts.addr.as_deref())?, Identity::load(&cfg.cert, &cfg.key)?.fingerprint()?),
     };
     check_url(&url)?;
+    if opts.url.is_none() && opts.addr.is_none() {
+        say_who_can_connect(cli, &url, "ych pair")?;
+    }
     // On Windows the state directory itself refuses other accounts (spec
     // §12.3 "Private files and secrets").
     #[cfg(target_os = "linux")]
@@ -341,6 +423,9 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     ensure!(!cfg.hosts.contains_key(&name), "{} already has a host {name:?}; pass --as NAME", path.display());
 
     let bearer = code.fp.is_empty();
+    if !bearer {
+        check_connection(&code.url).await?;
+    }
     // Named after the code: a repeated `ych join` with it finds the token the
     // host may already have, and no other entry uses the same file.
     let token_name = format!("{name}-{}.token", &ych_auth::bearer::hash(&code.secret)[..8]);
@@ -412,6 +497,28 @@ mod tests {
     use super::*;
 
     const ID: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn addresses_tell_who_can_connect() {
+        for (host, want) in [
+            ("100.64.0.7", Reach::Tailnet),
+            ("100.127.255.1", Reach::Tailnet),
+            ("[fd7a:115c:a1e0::7]", Reach::Tailnet),
+            ("10.0.0.5", Reach::Private),
+            ("172.31.9.1", Reach::Private),
+            ("192.168.1.2", Reach::Private),
+            ("::ffff:10.0.0.5", Reach::Private),
+            ("[fd00::1]", Reach::Private),
+            ("127.0.0.1", Reach::Private),
+            ("100.128.0.1", Reach::Unknown),
+            ("172.32.0.1", Reach::Unknown),
+            ("203.0.113.9", Reach::Unknown),
+            ("[2001:db8::1]", Reach::Unknown),
+            ("host.example.com", Reach::Unknown),
+        ] {
+            assert_eq!(reach(host), want, "{host}");
+        }
+    }
 
     #[test]
     fn code_round_trips_and_rejects_damage() -> Result<()> {

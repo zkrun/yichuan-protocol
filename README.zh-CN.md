@@ -72,8 +72,17 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-两边各一条命令。需要一台带 systemd、你能用 `sudo` 的 Linux 主机，agent 所在的机器还要能
-连上它的 7022 端口。两边都在你的 Tailscale 网络里最省事。
+两边各一条命令。主机要是带 systemd 的 Linux，你能用 `sudo`。
+
+**先确认 agent 的机器能连到主机**，再选第 2 步在主机上运行的命令：
+
+| 你的情况 | 主机上运行 |
+|---|---|
+| 两边在同一个 Tailscale 网络（最省事）或同一个内网 | `ych up` |
+| 主机有公网地址，能在防火墙和云控制台放行 TCP 7022 | `ych up --addr 公网地址` |
+| 主机开不了端口，或 agent 只能访问 HTTPS | [先设好隧道](deploy/cloudflare.md)，再 `ych up --url https://…`（v0.3.0 起） |
+
+云主机自己看到的往往只是内网地址，不加参数的 `ych up` 就会用它，外面的机器连不上。
 
 1. **在 agent 的机器上**装好 `ych`。Linux（x86_64 或 aarch64，不限发行版）下载一个文件就行，
    `~/.local/bin` 要在 `PATH` 里：
@@ -98,7 +107,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
    ```sh
    curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
-   chmod +x ych && ./ych up
+   chmod +x ych && ./ych up      # 或上表里带参数的写法
    ```
 
    它会装好服务（sudo 可能会问你密码），给出一行带配对码的 `ych join`。配对码 10 分钟内

@@ -78,6 +78,43 @@ fn join_with_a_key_works_once() -> R {
     Ok(())
 }
 
+/// Trial T-01: a client without a route to the host learns that at once, what
+/// it needs, and that the code is still good. Nothing is left behind.
+#[test]
+fn join_without_a_route_says_what_is_missing() -> R {
+    let h = Harness::start()?;
+    let good = code(&h, &[])?;
+    // Nothing listens on port 1.
+    let mut fields: Vec<_> = good.split(',').collect();
+    fields[2] = "https://127.0.0.1:1";
+    let dir = new_dir(&h, "outside")?;
+    let out = client(&dir, &["join", &fields.join(",")])?;
+    let said = text(&out);
+    assert!(!out.status.success(), "{said}");
+    for want in ["cannot connect to 127.0.0.1:1", "did not use up the code", "same network", "ych up --url"] {
+        assert!(said.contains(want), "{want:?} missing in: {said}");
+    }
+    assert!(!said.contains(&secret(&good)?), "{said}");
+    assert!(!dir.join("client.key.pem").exists() && !dir.join("config.toml").exists());
+    let out = client(&dir, &["join", &good])?;
+    assert!(out.status.success(), "{}", text(&out));
+    Ok(())
+}
+
+/// The host warns about a private address that it chose, not about one that
+/// the owner gave.
+#[test]
+fn pair_warns_about_a_private_address() -> R {
+    let h = Harness::start()?;
+    for (args, warned) in [(&["pair"][..], true), (&["pair", "--addr", "127.0.0.1"][..], false)] {
+        let out = h.ych_local(args)?;
+        assert!(out.status.success(), "{}", text(&out));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(err.contains("is a private address"), warned, "{err}");
+    }
+    Ok(())
+}
+
 #[test]
 fn join_with_a_token_keeps_the_role() -> R {
     let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
