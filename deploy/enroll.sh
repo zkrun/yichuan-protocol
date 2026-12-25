@@ -9,6 +9,16 @@ case "$run_as" in ''|*[!a-zA-Z0-9_-]*) exit 2;; esac
 case "$HOME" in *[!a-zA-Z0-9_./-]*) exit 2;; /*) ;; *) exit 2;; esac
 addr=$(printf '%s\n' "$SSH_CONNECTION" | awk '{print $3}')
 case "$addr" in '') exit 2;; *:*) addr="[$addr]";; esac
+# `ych up --url`: a bearer listener on loopback instead, for the program that
+# forwards the public address (spec §6.6).
+listen="$addr:7022"
+auth=key
+flag=
+if test "${YCH_UP_BEARER:-}" = 1; then
+    listen=127.0.0.1:7023
+    auth=bearer
+    flag=--bearer
+fi
 mkdir -p "$HOME/.config/ych"
 cd "$HOME/.config/ych"
 exec 9>.enroll.lock
@@ -58,16 +68,17 @@ cert = "host.cert.pem"
 key = "host.key.pem"
 authorized_clients = "authorized_clients"
 [[listen]]
-addr = "$addr:7022"
-auth = "key"
+addr = "$listen"
+auth = "$auth"
 EOF
+if test "$auth" = bearer; then echo "tls = false" >> "$tmp/config"; fi
 # An existing daemon.toml is kept: decide on a snapshot, keep it as is when
-# a key listener already serves the SSH address, else append one block.
+# a fitting listener is already there, else append one block.
 if test -e daemon.toml; then
     cp -p daemon.toml "$tmp/orig"
     if ! cmp -s "$tmp/config" "$tmp/orig"; then
         rc=0
-        "$tmp/ych" enroll-config "$tmp/orig" "$addr:7022" "$tmp/config" >/dev/null 2>&1 || rc=$?
+        "$tmp/ych" enroll-config $flag "$tmp/orig" "$listen" "$tmp/config" >/dev/null 2>&1 || rc=$?
         case "$rc" in 0) ;; 7|8|9) exit "$rc";; *) exit 8;; esac
     fi
 fi

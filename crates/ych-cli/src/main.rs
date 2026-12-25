@@ -98,7 +98,14 @@ enum Cmd {
     /// Internal (enroll.sh): keep an existing daemon.toml, adding a key
     /// listener on ADDR if none covers it; write the result to OUT
     #[command(hide = true)]
-    EnrollConfig { daemon_toml: PathBuf, addr: std::net::SocketAddr, out: PathBuf },
+    EnrollConfig {
+        daemon_toml: PathBuf,
+        addr: std::net::SocketAddr,
+        out: PathBuf,
+        /// A plain bearer listener instead (ych up --url)
+        #[arg(long)]
+        bearer: bool,
+    },
     /// Generate an Ed25519 identity (NAME.cert.pem, NAME.key.pem) and print its fingerprint
     Keygen {
         #[arg(long, default_value = ".")]
@@ -913,9 +920,11 @@ async fn run(cli: Cli) -> Result<u8> {
         Cmd::Enroll(opts) => enroll::run(&cli, opts).await,
         #[cfg(target_os = "linux")]
         Cmd::Up(opts) => pairing::up(&cli, opts).await,
-        Cmd::Pair(opts) => pairing::pair(&cli, opts),
+        Cmd::Pair(opts) => pairing::pair(&cli, opts).await,
         Cmd::Join(opts) => pairing::join(&cli, opts).await,
-        Cmd::EnrollConfig { daemon_toml, addr, out } => enroll::existing_config(daemon_toml, *addr, out),
+        Cmd::EnrollConfig { daemon_toml, addr, out, bearer } => {
+            enroll::existing_config(daemon_toml, *addr, out, *bearer)
+        }
         Cmd::Keygen { out, name } => {
             let id = ych_auth::Identity::generate()?;
             std::fs::create_dir_all(out)?;

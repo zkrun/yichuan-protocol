@@ -132,6 +132,10 @@ pub(super) struct UpOptions {
     /// Tailscale address, else the address of the default route)
     #[arg(long)]
     addr: Option<String>,
+    /// Public https:// address of this host, for agents outside your network.
+    /// You forward it to 127.0.0.1:7023; port 7022 is not opened
+    #[arg(long, conflicts_with = "addr")]
+    url: Option<String>,
     /// Name of this host for the agent (default: the hostname)
     #[arg(long, value_name = "NAME")]
     host_name: Option<String>,
@@ -184,12 +188,19 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
         }
     };
     ensure!(valid_name(&name), "the host name {name:?} cannot go into a code; pass --host-name");
-    let ip = listen_ip(opts.addr.as_deref())?;
+    let public = opts.url.as_deref().map(public_url).transpose()?;
+    let ip = match &public {
+        Some(_) => std::net::Ipv4Addr::LOCALHOST.into(),
+        None => listen_ip(opts.addr.as_deref())?,
+    };
     if !cli.json {
-        eprintln!("Installing ych as a service on {ip}, port 7022; sudo may ask for your password.");
+        eprintln!("Installing ych as a service on {ip}; sudo may ask for your password.");
     }
-    enroll::install_here(&name, ip).await?;
-    let listener = std::net::SocketAddr::new(ip, 7022);
+    enroll::install_here(&name, ip, public.is_some()).await?;
+    let listener = match &public {
+        Some(_) => bearer_listener(&ych_server::DaemonConfig::load(&super::daemon_config_path(None)?)?)?,
+        None => std::net::SocketAddr::new(ip, 7022),
+    };
     let deadline = Instant::now() + Duration::from_secs(15);
     while tokio::net::TcpStream::connect(listener).await.is_err() {
         ensure!(
@@ -198,36 +209,73 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    if !cli.json {
+    if !cli.json && public.is_none() {
         eprintln!("The service runs. The agent's machine must be able to reach port 7022 (firewall, VPN).");
     }
-    let addr = opts.addr.clone().unwrap_or_else(|| ip.to_string());
+    let addr = public.is_none().then(|| opts.addr.clone().unwrap_or_else(|| ip.to_string()));
     pair(
         cli,
         &PairOptions {
-            url: None,
-            addr: Some(addr),
+            url: public,
+            addr,
             name: None,
             role: "admin".into(),
             minutes: opts.minutes,
             daemon_config: None,
         },
     )
+    .await
 }
 
-pub(super) fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
+/// A bearer address: https, or http on loopback (spec §5.2), no trailing `/`.
+fn public_url(url: &str) -> Result<String> {
+    check_url(url)?;
+    let parsed = ych_client::parse_host_url(url)?;
+    let loopback = matches!(parsed.host_str(), Some("127.0.0.1" | "[::1]"));
+    ensure!(parsed.scheme() == "https" || (parsed.scheme() == "http" && loopback), "--url must start with https://");
+    Ok(url.trim_end_matches('/').to_owned())
+}
+
+/// Where a tunnel on this host has to forward the public address.
+fn bearer_listener(cfg: &ych_server::DaemonConfig) -> Result<std::net::SocketAddr> {
+    let own =
+        cfg.listen.iter().find(|l| enroll::plain_bearer(l)).or(cfg.listen.iter().find(|l| l.auth == AuthMode::Bearer));
+    Ok(own.context("this host has no bearer listener; run `ych up --url URL`, or see deploy/cloudflare.md")?.addr)
+}
+
+/// Whether `url` leads to a daemon: ychd answers 401 without a token. Only a
+/// hint: a wrong host is found by `ych join`, which compares the host id.
+async fn leads_to_a_daemon(url: &str) -> bool {
+    let entry = HostEntry { url: url.to_owned(), fp: String::new(), host_id: None, proxy: None, token_file: None };
+    let cfg = ClientConfig {
+        budget_s: None,
+        preconnect: None,
+        cert: PathBuf::new(),
+        key: PathBuf::new(),
+        hosts: [("self".to_owned(), entry)].into(),
+    };
+    let Ok(client) = Client::without_token(&cfg, "self", Instant::now() + Duration::from_secs(10)) else {
+        return false;
+    };
+    let answer: Result<WhoamiResult, CallError> = client.call("whoami", &serde_json::json!({})).await;
+    matches!(answer, Err(CallError::Api { body, .. }) if body.error.code == ErrorCode::Unauthorized)
+}
+
+pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
     let path = super::daemon_config_path(opts.daemon_config.as_deref())?;
     let cfg = ych_server::DaemonConfig::load(&path)
         .with_context(|| format!("cannot load daemon config {} (pass --daemon-config PATH)", path.display()))?;
     ensure!(valid_name(&cfg.name), "the host name {:?} in {} cannot go into a code", cfg.name, path.display());
     let (url, fp) = match &opts.url {
         Some(url) => {
-            ensure!(
-                cfg.listen.iter().any(|l| l.auth == AuthMode::Bearer),
-                "{} has no bearer listener; see deploy/cloudflare.md",
-                path.display()
-            );
-            (url.trim_end_matches('/').to_owned(), String::new())
+            let url = public_url(url)?;
+            let own = bearer_listener(&cfg)?;
+            if !leads_to_a_daemon(&url).await {
+                eprintln!(
+                    "warning: {url} does not lead to this host yet; forward it to http://{own} before the agent joins."
+                );
+            }
+            (url, String::new())
         }
         None => (key_url(&cfg, opts.addr.as_deref())?, Identity::load(&cfg.cert, &cfg.key)?.fingerprint()?),
     };

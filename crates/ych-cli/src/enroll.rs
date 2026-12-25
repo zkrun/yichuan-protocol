@@ -43,9 +43,14 @@ const REFUSE_INVALID: u8 = 8;
 /// `cert`, `key` or `authorized_clients` not at the paths enroll manages.
 const REFUSE_PATHS: u8 = 9;
 
+/// A listener that a tunnel on this host can forward to (spec §6.6).
+pub(super) fn plain_bearer(l: &ych_server::config::Listen) -> bool {
+    l.auth == ych_server::config::AuthMode::Bearer && !l.use_tls()
+}
+
 /// Keep a hand-written `daemon.toml` (for example a bearer host from P2-10)
-/// when re-enrolling with key mode on `addr`.
-fn existing_decision(text: &str, addr: std::net::SocketAddr) -> Existing {
+/// when re-enrolling with key mode on `addr`, or `bearer` mode on loopback.
+fn existing_decision(text: &str, addr: std::net::SocketAddr, bearer: bool) -> Existing {
     use ych_server::config::AuthMode;
     let Ok(cfg) = ych_server::DaemonConfig::parse(text) else { return Existing::Refuse(REFUSE_INVALID) };
     // enroll.sh pins host.cert.pem and edits authorized_clients next to
@@ -70,20 +75,28 @@ fn existing_decision(text: &str, addr: std::net::SocketAddr) -> Existing {
             && l.use_tls()
             && (l.addr.ip() == addr.ip() || (l.addr.ip().is_unspecified() && l.addr.is_ipv4() == addr.is_ipv4()))
     };
+    // Any plain loopback bearer listener can take the forwarded requests.
+    if bearer && cfg.listen.iter().any(plain_bearer) {
+        return Existing::Keep;
+    }
     let holders: Vec<_> = cfg.listen.iter().filter(|l| overlaps(&l.addr)).collect();
     if !holders.is_empty() {
-        return if holders.len() == 1 && serves(holders[0]) { Existing::Keep } else { Existing::Refuse(REFUSE_PORT) };
+        let keep = !bearer && holders.len() == 1 && serves(holders[0]);
+        return if keep { Existing::Keep } else { Existing::Refuse(REFUSE_PORT) };
     }
     let mut merged = text.to_owned();
     if !merged.is_empty() && !merged.ends_with('\n') {
         merged.push('\n');
     }
-    merged.push_str(&format!("\n[[listen]]\naddr = \"{addr}\"\nauth = \"key\"\n"));
+    let mode = if bearer { "\"bearer\"\ntls = false" } else { "\"key\"" };
+    merged.push_str(&format!("\n[[listen]]\naddr = \"{addr}\"\nauth = {mode}\n"));
     // The block must add exactly this listener and leave the rest as parsed.
     let Ok(check) = ych_server::DaemonConfig::parse(&merged) else { return Existing::Refuse(REFUSE_INVALID) };
     let same_prefix = check.listen.len() == cfg.listen.len() + 1
         && check.listen.iter().zip(&cfg.listen).all(|(a, b)| a.addr == b.addr && a.auth == b.auth && a.tls == b.tls)
-        && check.listen.last().is_some_and(|l| l.addr == addr && l.auth == AuthMode::Key && l.use_tls());
+        && check.listen.last().is_some_and(|l| {
+            l.addr == addr && if bearer { plain_bearer(l) } else { l.auth == AuthMode::Key && l.use_tls() }
+        });
     if same_prefix { Existing::Append(merged) } else { Existing::Refuse(REFUSE_INVALID) }
 }
 
@@ -91,9 +104,9 @@ fn existing_decision(text: &str, addr: std::net::SocketAddr) -> Existing {
 /// host). Writes the file to keep or install to OUT and exits 0, or exits
 /// with a refusal code and writes nothing. Prints nothing (stdout carries
 /// the fingerprint).
-pub(super) fn existing_config(snapshot: &Path, addr: std::net::SocketAddr, out: &Path) -> Result<u8> {
+pub(super) fn existing_config(snapshot: &Path, addr: std::net::SocketAddr, out: &Path, bearer: bool) -> Result<u8> {
     let Ok(text) = fs::read_to_string(snapshot) else { return Ok(REFUSE_INVALID) };
-    match existing_decision(&text, addr) {
+    match existing_decision(&text, addr, bearer) {
         Existing::Keep => fs::write(out, &text)?,
         Existing::Append(merged) => fs::write(out, merged)?,
         Existing::Refuse(code) => return Ok(code),
@@ -193,12 +206,14 @@ async fn install(opts: &Options, client: &str, pin: &str) -> Result<String> {
     run_script(ssh, &binary, [&opts.host, client, pin]).await
 }
 
-/// `ych up`: the same script on this machine, listening on `addr`. sudo may
+/// `ych up`: the same script on this machine, listening on `addr`, or with
+/// `bearer` on loopback for a public address that leads there. sudo may
 /// ask for a password, which it reads from the terminal, not from stdin.
 #[cfg(target_os = "linux")]
-pub(super) async fn install_here(name: &str, addr: std::net::IpAddr) -> Result<String> {
+pub(super) async fn install_here(name: &str, addr: std::net::IpAddr, bearer: bool) -> Result<String> {
     let mut bash = Command::new("bash");
     bash.arg("-c").arg(script().replace("sudo -n ", "sudo ")).env("SSH_CONNECTION", format!("- - {addr} -"));
+    bash.env("YCH_UP_BEARER", if bearer { "1" } else { "" });
     run_script(bash, &std::env::current_exe()?, [name, "", ""]).await
 }
 
@@ -326,7 +341,9 @@ mod tests {
     #[test]
     fn existing_config_gains_one_tls_key_listener() -> Result<()> {
         for addr in [sa("100.64.0.7:7022"), sa("[fd7a:115c::7]:7022")] {
-            let Existing::Append(merged) = existing_decision(BEARER_ONLY, addr) else { panic!("{addr}: no append") };
+            let Existing::Append(merged) = existing_decision(BEARER_ONLY, addr, false) else {
+                panic!("{addr}: no append")
+            };
             assert!(merged.starts_with(BEARER_ONLY), "existing text must be kept verbatim");
             let (old, new) = (ych_server::DaemonConfig::parse(BEARER_ONLY)?, ych_server::DaemonConfig::parse(&merged)?);
             assert_eq!((new.name, new.state_dir, new.tokens), (old.name, old.state_dir, old.tokens));
@@ -340,22 +357,42 @@ mod tests {
                 (addr, ych_server::config::AuthMode::Key, true)
             );
             // Re-running on the merged text keeps it.
-            assert_eq!(existing_decision(&merged, addr), Existing::Keep);
+            assert_eq!(existing_decision(&merged, addr, false), Existing::Keep);
         }
         // A different concrete address on the same port does not overlap.
         assert!(matches!(
-            existing_decision(&with_listener("addr = \"10.0.0.1:7022\""), sa("100.64.0.7:7022")),
+            existing_decision(&with_listener("addr = \"10.0.0.1:7022\""), sa("100.64.0.7:7022"), false),
             Existing::Append(_)
         ));
         Ok(())
     }
 
     #[test]
+    fn existing_config_gains_one_loopback_bearer_listener() {
+        let key_only = "name = \"h\"\nstate_dir = \"state\"\ncert = \"host.cert.pem\"\nkey = \"host.key.pem\"\n\
+            authorized_clients = \"authorized_clients\"\n[[listen]]\naddr = \"100.64.0.7:7022\"\n";
+        let addr = sa("127.0.0.1:7023");
+        let Existing::Append(merged) = existing_decision(key_only, addr, true) else { panic!("no append") };
+        assert!(merged.starts_with(key_only) && merged.ends_with("auth = \"bearer\"\ntls = false\n"), "{merged}");
+        assert_eq!(existing_decision(&merged, addr, true), Existing::Keep);
+        // One on another port serves as well; a key listener on the port does not.
+        assert_eq!(existing_decision(&BEARER_ONLY.replace("7023", "8080"), addr, true), Existing::Keep);
+        let held = key_only.replace("100.64.0.7:7022", "0.0.0.0:7023");
+        assert_eq!(existing_decision(&held, addr, true), Existing::Refuse(REFUSE_PORT));
+    }
+
+    #[test]
     fn existing_tls_key_listener_is_kept() {
         let v4 = sa("100.64.0.7:7022");
-        assert_eq!(existing_decision(&with_listener("addr = \"100.64.0.7:7022\"\nauth = \"key\""), v4), Existing::Keep);
-        assert_eq!(existing_decision(&with_listener("addr = \"0.0.0.0:7022\""), v4), Existing::Keep);
-        assert_eq!(existing_decision(&with_listener("addr = \"[::]:7022\""), sa("[fd7a::7]:7022")), Existing::Keep);
+        assert_eq!(
+            existing_decision(&with_listener("addr = \"100.64.0.7:7022\"\nauth = \"key\""), v4, false),
+            Existing::Keep
+        );
+        assert_eq!(existing_decision(&with_listener("addr = \"0.0.0.0:7022\""), v4, false), Existing::Keep);
+        assert_eq!(
+            existing_decision(&with_listener("addr = \"[::]:7022\""), sa("[fd7a::7]:7022"), false),
+            Existing::Keep
+        );
     }
 
     #[test]
@@ -363,38 +400,39 @@ mod tests {
         let v4 = sa("100.64.0.7:7022");
         // A bearer listener on the address, with or without TLS.
         assert_eq!(
-            existing_decision(&with_listener("addr = \"100.64.0.7:7022\"\nauth = \"bearer\""), v4),
+            existing_decision(&with_listener("addr = \"100.64.0.7:7022\"\nauth = \"bearer\""), v4, false),
             Existing::Refuse(REFUSE_PORT)
         );
         let loopback = BEARER_ONLY.replace("7023", "7022");
-        assert_eq!(existing_decision(&loopback, sa("127.0.0.1:7022")), Existing::Refuse(REFUSE_PORT));
+        assert_eq!(existing_decision(&loopback, sa("127.0.0.1:7022"), false), Existing::Refuse(REFUSE_PORT));
         // Dual stack: [::] can hold the IPv4 port on Linux, so it is never
         // taken as free, and a key listener there is not proof of IPv4 service.
         assert_eq!(
-            existing_decision(&with_listener("addr = \"[::]:7022\"\nauth = \"bearer\""), v4),
+            existing_decision(&with_listener("addr = \"[::]:7022\"\nauth = \"bearer\""), v4, false),
             Existing::Refuse(REFUSE_PORT)
         );
-        assert_eq!(existing_decision(&with_listener("addr = \"[::]:7022\""), v4), Existing::Refuse(REFUSE_PORT));
+        assert_eq!(existing_decision(&with_listener("addr = \"[::]:7022\""), v4, false), Existing::Refuse(REFUSE_PORT));
         // An IPv4-mapped listener holds the IPv4 address it maps, and a key
         // listener there is not taken as proof of IPv4 service either.
         assert_eq!(
-            existing_decision(&with_listener("addr = \"[::ffff:100.64.0.7]:7022\"\nauth = \"bearer\""), v4),
+            existing_decision(&with_listener("addr = \"[::ffff:100.64.0.7]:7022\"\nauth = \"bearer\""), v4, false),
             Existing::Refuse(REFUSE_PORT)
         );
         assert_eq!(
-            existing_decision(&with_listener("addr = \"[::ffff:100.64.0.7]:7022\""), v4),
+            existing_decision(&with_listener("addr = \"[::ffff:100.64.0.7]:7022\""), v4, false),
             Existing::Refuse(REFUSE_PORT)
         );
         assert_eq!(
             existing_decision(
                 &with_listener("addr = \"100.64.0.7:7022\"\nauth = \"bearer\""),
-                sa("[::ffff:100.64.0.7]:7022")
+                sa("[::ffff:100.64.0.7]:7022"),
+                false
             ),
             Existing::Refuse(REFUSE_PORT)
         );
         // A wildcard bearer listener holds every address of its family.
         assert_eq!(
-            existing_decision(&with_listener("addr = \"0.0.0.0:7022\"\nauth = \"bearer\""), v4),
+            existing_decision(&with_listener("addr = \"0.0.0.0:7022\"\nauth = \"bearer\""), v4, false),
             Existing::Refuse(REFUSE_PORT)
         );
     }
@@ -406,15 +444,19 @@ mod tests {
         let inline = "name = \"h\"\nstate_dir = \"s\"\ncert = \"host.cert.pem\"\nkey = \"host.key.pem\"\n\
             authorized_clients = \"authorized_clients\"\nlisten = [{ addr = \"127.0.0.1:7023\", auth = \"bearer\", tls = false }]\n";
         assert!(ych_server::DaemonConfig::parse(inline).is_ok());
-        assert_eq!(existing_decision(inline, addr), Existing::Refuse(REFUSE_INVALID));
-        assert_eq!(existing_decision("name = 1\n", addr), Existing::Refuse(REFUSE_INVALID));
+        assert_eq!(existing_decision(inline, addr, false), Existing::Refuse(REFUSE_INVALID));
+        assert_eq!(existing_decision("name = 1\n", addr, false), Existing::Refuse(REFUSE_INVALID));
         // Paths enroll does not manage.
         for (from, to) in [
             ("cert = \"host.cert.pem\"", "cert = \"/etc/ych/host.cert.pem\""),
             ("key = \"host.key.pem\"", "key = \"keys/host.key.pem\""),
             ("authorized_clients = \"authorized_clients\"", "authorized_clients = \"clients\""),
         ] {
-            assert_eq!(existing_decision(&BEARER_ONLY.replace(from, to), addr), Existing::Refuse(REFUSE_PATHS), "{to}");
+            assert_eq!(
+                existing_decision(&BEARER_ONLY.replace(from, to), addr, false),
+                Existing::Refuse(REFUSE_PATHS),
+                "{to}"
+            );
         }
     }
 

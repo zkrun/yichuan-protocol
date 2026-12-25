@@ -165,6 +165,15 @@ impl Host {
     }
 
     fn enroll_pinned(&self, binary: &Path, pin: &str) -> Result<Run, Box<dyn std::error::Error>> {
+        self.run(binary, CLIENT, pin, "")
+    }
+
+    /// As `ych up --url` would: no client, a bearer listener on loopback.
+    fn up_bearer(&self) -> Result<Run, Box<dyn std::error::Error>> {
+        self.run(Path::new(YCH), "", "", "1")
+    }
+
+    fn run(&self, binary: &Path, client: &str, pin: &str, bearer: &str) -> Result<Run, Box<dyn std::error::Error>> {
         let script = include_str!("../../../deploy/enroll.sh")
             .replace("@UNIT@", include_str!("../../../deploy/ychd.service").trim_end())
             .replace("/etc/systemd/system/ychd.service", &self.unit().display().to_string());
@@ -176,13 +185,14 @@ impl Host {
             .env("HOME", self.root.join("home"))
             .env("PATH", format!("{}:/usr/bin:/bin", self.root.join("bin").display()))
             .env("SSH_CONNECTION", SSH)
+            .env("YCH_UP_BEARER", bearer)
             .env("REAL_YCH", YCH)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?;
         let mut stdin = child.stdin.take().ok_or("stdin")?;
-        stdin.write_all(format!("oci\n{CLIENT}\n{pin}\n{}\n", bytes.len()).as_bytes())?;
+        stdin.write_all(format!("oci\n{client}\n{pin}\n{}\n", bytes.len()).as_bytes())?;
         stdin.write_all(&bytes)?;
         drop(stdin);
         let out = child.wait_with_output()?;
@@ -233,6 +243,28 @@ fn fresh_install_writes_config_and_unit() -> R {
     assert_eq!(std::fs::read_to_string(h.unit())?.trim_end(), h.rendered_unit()?.trim_end());
     assert!(h.read("host.key.pem").is_some() && h.read("authorized_clients").is_some());
     assert!(h.log().contains("restart ychd.service"));
+    Ok(())
+}
+
+#[test]
+fn up_with_a_public_url_listens_on_loopback_only() -> R {
+    let h = Host::new("url")?;
+    let run = h.up_bearer()?;
+    assert_eq!(run.code, Some(0));
+    let config = h.read("daemon.toml").ok_or("daemon.toml")?;
+    assert!(config.ends_with("[[listen]]\naddr = \"127.0.0.1:7023\"\nauth = \"bearer\"\ntls = false\n"), "{config}");
+    assert_eq!(config.matches("[[listen]]").count(), 1, "{config}");
+    assert_eq!(h.read("authorized_clients").as_deref(), Some(""), "no client yet");
+    // Again: nothing changes. An enrolled host keeps its key listener.
+    assert_eq!(h.up_bearer()?.code, Some(0));
+    assert_eq!(h.read("daemon.toml"), Some(config));
+    let h = Host::new("url-added")?;
+    assert_eq!(h.enroll(Path::new(YCH))?.code, Some(0));
+    let clients = h.read("authorized_clients");
+    assert_eq!(h.up_bearer()?.code, Some(0));
+    let config = h.read("daemon.toml").ok_or("daemon.toml")?;
+    assert!(config.contains("100.64.0.7:7022") && config.contains("127.0.0.1:7023"), "{config}");
+    assert_eq!(h.read("authorized_clients"), clients);
     Ok(())
 }
 

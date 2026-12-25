@@ -11,6 +11,11 @@ agent ──HTTPS──▶ Cloudflare edge ──tunnel──▶ cloudflared ─
 TLS ends at Cloudflare; the client checks the machine with `Ych-Expected-Host`
 (ADR-0010) instead of a pinned key.
 
+**Shorter from v0.3.0:** set up the tunnel (§3), then run
+`ych up --url https://ych-<host>.<domain>` on the host. It does §1 and prints a
+pairing code; the agent runs `ych join` and makes its own token, so §2 and §4 are
+only for platforms that attach the token themselves.
+
 ## 1. Daemon (host side)
 
 Run as the host's own login account. Layout is the same as `enroll.sh`; a later
