@@ -411,9 +411,8 @@ fn main() -> ExitCode {
         eprintln!("ych: cannot execute sudo: {}", ych_platform::shim::sudo::exec());
         return ExitCode::from(127);
     }
-    // `ych daemonctl ...` is handled before clap: adding a clap subcommand to
-    // the debug build's derive-generated command builder would exceed the
-    // default Windows main-thread stack. Usage is
+    // `ych daemonctl ...` is handled before clap. It dates from when the main
+    // thread had the default Windows stack (see build.rs). Usage is
     // `ych daemonctl status|stop|restart [--daemon-config PATH]`.
     #[cfg(windows)]
     if let Some(code) = try_daemonctl() {
