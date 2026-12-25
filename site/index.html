@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-6.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-7.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -230,36 +230,35 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>交给 agent 来装</h2>
-  <p class="lead">把 <code>me@server</code> 换成你的主机，然后把这封信发给 agent。Linux 上它会下载<a href="https://github.com/zkrun/yichuan-protocol/releases">编译好的文件</a>，其他系统从源码编译。</p>
+  <p class="lead">在主机上运行 <code>ych up</code>，它会装好服务，给出一行 <code>ych join</code>。把这一行填进信里，发给 agent。不用给它 SSH 密钥。</p>
+  <div class="byhand">
+    <h3>在主机上</h3>
+<pre tabindex="0" aria-label="在主机上运行的命令"><code><span class="cmd">f=ych-linux-$(uname -m)
+curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/$f
+chmod +x ych &amp;&amp; ./ych up</span></code></pre>
+  </div>
   <div class="send">
     <div>
-<pre class="note" tabindex="0" aria-label="发给 agent 的话"><code>帮我把驿传接到主机 me@server，取名 demo。
-按 README 里“接上一台主机”一节安装：
+<pre class="note" tabindex="0" aria-label="发给 agent 的话"><code>帮我把驿传接到一台远程主机，取名 demo。
+先按 README 里“接上一台主机”的第 1 步装好 ych：
 https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
-装好后用 ych x demo -- uname -a 确认。
+然后在你的工作目录运行：
+ych join <b>主机给出的配对码</b> --as demo
+ych x demo -- uname -a
 
 以后在 demo 上执行命令都用 ych，先读使用指南：
 https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md
 把这一条记进你的说明文件。</code></pre>
-      <p class="tip">点一下就能全选。</p>
+      <p class="tip">点一下就能全选。配对码 10 分钟内有效，只能用一次。</p>
     </div>
     <div class="ready">
       <h3>先准备好</h3>
       <ul>
-        <li>一台 Linux 主机，<code>ssh me@server</code> 能直接登录，不用输密码</li>
-        <li>主机上的 <code>sudo</code> 不用输密码</li>
-        <li>agent 所在的机器能连上主机的 7022 端口</li>
+        <li>一台带 systemd 的 Linux 主机，你能登录，也能用 <code>sudo</code></li>
+        <li>agent 所在的机器能连上主机的 7022 端口；两边都在你的 Tailscale 网络里最省事</li>
       </ul>
       <p>Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
     </div>
-  </div>
-  <div class="byhand">
-    <h3>想自己动手</h3>
-<pre tabindex="0" aria-label="手动安装的命令"><code><span class="cmd">f=ych-linux-$(uname -m)
-curl -fLO https://github.com/zkrun/yichuan-protocol/releases/latest/download/$f
-install -D -m 755 $f ~/.local/bin/ych
-cd ~/my-project
-ych enroll demo --via-ssh me@server</span></code></pre>
   </div>
   <div class="limits">
     <div><h3>权限不会变小</h3><p>作业拥有守护进程账号的全部权限。脱敏只防无意泄露，防不住有心绕过的程序。</p></div>

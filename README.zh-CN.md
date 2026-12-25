@@ -30,8 +30,8 @@ $ ych wait demo j7
 ## 和 SSH、Tailscale 的区别
 
 Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传保管干活的过程：作业、输出、
-退出码和文件改动。它们可以一起用：密钥模式能走 Tailscale 的网络，首次安装可以用
-`ych enroll` 借现有的 SSH 完成。
+退出码和文件改动。它们可以一起用：密钥模式能走 Tailscale 的网络，也可以用
+`ych enroll` 借现有的 SSH 一步装好。
 
 | | SSH | SSH + tmux | 驿传 |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.1.0。Linux 有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.2.0。Linux 有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -72,14 +72,10 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-这一节可以直接交给 agent 照做。开始前要准备好：
+两边各一条命令。需要一台带 systemd、你能用 `sudo` 的 Linux 主机，agent 所在的机器还要能
+连上它的 7022 端口。两边都在你的 Tailscale 网络里最省事。
 
-- 主机是带 systemd 的 Linux，`ssh me@server` 能用密钥直接登录，中途不问任何问题。
-  从没连过的主机，先手动连一次，确认主机指纹。
-- 主机上的 `sudo` 不用输密码。
-- 客户端能连上主机的 7022 端口。
-
-1. 在客户端装上 `ych`。Linux（x86_64 或 aarch64，不限发行版）下载一个文件就行，
+1. **在 agent 的机器上**装好 `ych`。Linux（x86_64 或 aarch64，不限发行版）下载一个文件就行，
    `~/.local/bin` 要在 `PATH` 里：
 
    ```sh
@@ -98,25 +94,38 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    cargo install --locked --path crates/ych-cli
    ```
 
-2. 回到 agent 干活的目录，接上主机并确认：
+2. **在主机上**，用将来执行命令的那个账号登录，运行：
 
    ```sh
-   ych enroll demo --via-ssh me@server
+   curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
+   chmod +x ych && ./ych up
+   ```
+
+   它会装好服务（sudo 可能会问你密码），给出一行带配对码的 `ych join`。配对码 10 分钟内
+   有效，只能用一次。以后再接别的 agent，运行 `~/.config/ych/ych pair`。
+
+3. **在 agent 的机器上**，回到 agent 干活的目录，运行那一行并确认。`--as` 是你给主机取的名字。
+
+   ```sh
+   ych join ychp1,… --as demo
    ych x demo -- uname -a
    ```
 
-   `enroll` 会把本机的 `ych` 传到主机，装成 systemd 服务。本机不是 Linux，或者两边 CPU
-   架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机
-   对应的文件，加上 `--binary ych-linux-x86_64`（或 `ych-linux-aarch64`）。
-
-3. 不要把 `.ych/` 提交到 git，里面有主机条目和你的私钥。`ych` 只在当前目录找它；要在别的
+4. 不要把 `.ych/` 提交到 git，里面有主机条目和你的私钥。`ych` 只在当前目录找它；要在别的
    目录使用，把环境变量 `YCH_CONFIG` 设成 `.ych/config.toml` 的完整路径。
 
-4. 让 agent 读[使用指南](docs/AGENT.zh-CN.md)，并在自己的说明文件（例如 `AGENTS.md` 或
+5. 让 agent 读[使用指南](docs/AGENT.zh-CN.md)，并在自己的说明文件（例如 `AGENTS.md` 或
    `CLAUDE.md`）里记下：在这台主机上执行命令都用 `ych`。
 
+如果配对码被别人抢先用了，你的 agent 会接入失败：在主机的 `~/.config/ych/authorized_clients`
+里删掉不认识的那一行，再重启 `ychd.service`。
+
+**用 SSH 代替第 2、3 步：** agent 的机器已经能用密钥登录主机，而且那里的 `sudo` 不用输密码时，
+一条 `ych enroll demo --via-ssh me@server` 就够了。它把本机的 `ych` 传过去；本机不是 Linux，或者
+两边 CPU 架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机对应的文件，加上 `--binary 文件`。
+
 Windows 主机见 [deploy/windows.md](deploy/windows.md)；只能访问 HTTPS 的沙箱见
-[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+[deploy/cloudflare.md](deploy/cloudflare.md)（英文），配好后在主机上运行 `ych pair --url https://…`。
 
 ## 在本机试一遍
 

@@ -37,8 +37,7 @@ Illustrative; the job output is left out.
 
 Tailscale connects two machines, SSH opens a shell on one of them, and Yichuan
 keeps the work: jobs, output, exit codes and file changes. They combine well.
-Key mode runs over a tailnet, and `ych enroll` can do the first install over
-SSH.
+Key mode runs over a tailnet, and `ych enroll` can do the whole setup over SSH.
 
 | | SSH | SSH + tmux | Yichuan |
 |---|---|---|---|
@@ -55,7 +54,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.1.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.2.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux; other systems build from source.
 
 | Host | State |
@@ -83,14 +82,11 @@ host.
 
 ## Connect a host
 
-Written so that you can hand it to your agent. Before you start:
+Two commands, one on each side. You need a Linux host with systemd where you can
+use `sudo`, and the agent's machine must reach port 7022 on it. That is easiest
+when both are on your tailnet.
 
-- The host runs Linux with systemd, and `ssh me@server` logs in with a key and
-  without any question. Connect once by hand first if the host key is new.
-- `sudo` on the host needs no password.
-- The client can reach port 7022 on the host.
-
-1. Install `ych` on the client. On Linux (x86_64 or aarch64, any distribution)
+1. **On the agent's machine,** install `ych`. On Linux (x86_64 or aarch64, any distribution)
    download one file; `~/.local/bin` must be on your `PATH`:
 
    ```sh
@@ -110,28 +106,46 @@ Written so that you can hand it to your agent. Before you start:
    cargo install --locked --path crates/ych-cli
    ```
 
-2. In the directory the agent works in, connect the host and check it:
+2. **On the host,** logged in as the account the agent's commands shall use:
 
    ```sh
-   ych enroll demo --via-ssh me@server
+   curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
+   chmod +x ych && ./ych up
+   ```
+
+   It installs the service (sudo may ask for your password) and prints a
+   `ych join` line with a pairing code. The code works once, for 10 minutes.
+   Another agent later: `~/.config/ych/ych pair`.
+
+3. **On the agent's machine,** in the directory the agent works in, run that line
+   and check it. `--as` sets the name you use for the host.
+
+   ```sh
+   ych join ychp1,… --as demo
    ych x demo -- uname -a
    ```
 
-   `enroll` sends its own executable to the host and installs it as a systemd
-   service. If the client is not Linux, or the CPU differs, download the file for
-   the host from [Releases](https://github.com/zkrun/yichuan-protocol/releases) and
-   add `--binary ych-linux-x86_64` (or `ych-linux-aarch64`).
-
-3. Keep `.ych/` out of git: it holds the host entry and your private key. `ych`
+4. Keep `.ych/` out of git: it holds the host entry and your private key. `ych`
    looks for it in the current directory; set `YCH_CONFIG` to the full path of
    `.ych/config.toml` to use it from elsewhere.
 
-4. Have the agent read [docs/AGENT.md](docs/AGENT.md) and note in its own
+5. Have the agent read [docs/AGENT.md](docs/AGENT.md) and note in its own
    instructions file (such as `AGENTS.md` or `CLAUDE.md`) that commands on this
    host go through `ych`.
 
+If the code was used by someone else, `ych join` fails for your agent: remove the
+unknown entry from `~/.config/ych/authorized_clients` on the host and restart
+`ychd.service`.
+
+**With SSH instead of steps 2 and 3:** if the agent's machine already logs in with
+a key and `sudo` needs no password there, `ych enroll demo --via-ssh me@server` does
+both. It sends its own executable; if the client is not Linux, or the CPU differs,
+download the file for the host from
+[Releases](https://github.com/zkrun/yichuan-protocol/releases) and add `--binary FILE`.
+
 Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
-only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md), then
+`ych pair --url https://…` on the host.
 
 ## Try it locally
 
