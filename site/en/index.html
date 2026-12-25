@@ -230,7 +230,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>Let your agent set it up</h2>
-  <p class="lead">Change <code>me@server</code> to your host and send this letter to your agent. There are no releases yet, so it builds from source.</p>
+  <p class="lead">Change <code>me@server</code> to your host and send this letter to your agent. On Linux it downloads a <a href="https://github.com/zkrun/yichuan-protocol/releases">prebuilt binary</a>; elsewhere it builds from source.</p>
   <div class="send">
     <div>
 <pre class="note" tabindex="0" aria-label="Message for your agent"><code>Connect Yichuan to my host me@server and name it demo.
@@ -255,9 +255,9 @@ Keep this rule in your instructions file.</code></pre>
   </div>
   <div class="byhand">
     <h3>Or do it by hand</h3>
-<pre tabindex="0" aria-label="Commands for a manual install"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
-cd yichuan-protocol
-cargo install --locked --path crates/ych-cli
+<pre tabindex="0" aria-label="Commands for a manual install"><code><span class="cmd">f=ych-linux-$(uname -m)
+curl -fLO https://github.com/zkrun/yichuan-protocol/releases/latest/download/$f
+install -D -m 755 $f ~/.local/bin/ych
 cd ~/my-project
 ych enroll demo --via-ssh me@server</span></code></pre>
   </div>

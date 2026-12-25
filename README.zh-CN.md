@@ -48,7 +48,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.1.0，没有正式发布，需要自己编译。
+还在早期：版本 0.1.0。Linux 有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -77,7 +77,18 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 - 主机上的 `sudo` 不用输密码。
 - 客户端能连上主机的 7022 端口。
 
-1. 在客户端装上 `ych`。需要 Rust 工具链。首次编译比较久，工具调用有时限的话放到后台跑。
+1. 在客户端装上 `ych`。Linux（x86_64 或 aarch64，不限发行版）下载一个文件就行，
+   `~/.local/bin` 要在 `PATH` 里：
+
+   ```sh
+   f=ych-linux-$(uname -m)
+   base=https://github.com/zkrun/yichuan-protocol/releases/latest/download
+   curl -fLO "$base/$f" && curl -fLO "$base/SHA256SUMS"
+   sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
+   ```
+
+   其他系统用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。Windows
+   测试过，macOS 没有测试过。
 
    ```sh
    git clone https://github.com/zkrun/yichuan-protocol.git
@@ -93,7 +104,8 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    ```
 
    `enroll` 会把本机的 `ych` 传到主机，装成 systemd 服务。本机不是 Linux，或者两边 CPU
-   架构不同时，先编译一份主机能用的 `ych`，用 `--binary` 指定。
+   架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机
+   对应的文件，加上 `--binary ych-linux-x86_64`（或 `ych-linux-aarch64`）。
 
 3. 不要把 `.ych/` 提交到 git，里面有主机条目和你的私钥。`ych` 只在当前目录找它；要在别的
    目录使用，把环境变量 `YCH_CONFIG` 设成 `.ych/config.toml` 的完整路径。

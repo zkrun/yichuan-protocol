@@ -55,7 +55,8 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.1.0, no releases yet, build from source.
+Early: version 0.1.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+for Linux; other systems build from source.
 
 | Host | State |
 |---|---|
@@ -87,8 +88,19 @@ Written so that you can hand it to your agent. Before you start:
 - `sudo` on the host needs no password.
 - The client can reach port 7022 on the host.
 
-1. Install `ych` on the client. It needs the Rust toolchain. The first build
-   takes a while: run it in the background if your tool calls have a time limit.
+1. Install `ych` on the client. On Linux (x86_64 or aarch64, any distribution)
+   download one file; `~/.local/bin` must be on your `PATH`:
+
+   ```sh
+   f=ych-linux-$(uname -m)
+   base=https://github.com/zkrun/yichuan-protocol/releases/latest/download
+   curl -fLO "$base/$f" && curl -fLO "$base/SHA256SUMS"
+   sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
+   ```
+
+   Elsewhere, build it with the Rust toolchain. The first build takes a while: run
+   it in the background if your tool calls have a time limit. Windows is tested,
+   macOS is not.
 
    ```sh
    git clone https://github.com/zkrun/yichuan-protocol.git
@@ -104,8 +116,9 @@ Written so that you can hand it to your agent. Before you start:
    ```
 
    `enroll` sends its own executable to the host and installs it as a systemd
-   service. If the client is not Linux, or the CPU differs, build `ych` for the
-   host and pass it with `--binary`.
+   service. If the client is not Linux, or the CPU differs, download the file for
+   the host from [Releases](https://github.com/zkrun/yichuan-protocol/releases) and
+   add `--binary ych-linux-x86_64` (or `ych-linux-aarch64`).
 
 3. Keep `.ych/` out of git: it holds the host entry and your private key. `ych`
    looks for it in the current directory; set `YCH_CONFIG` to the full path of

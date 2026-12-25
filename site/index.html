@@ -230,7 +230,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>交给 agent 来装</h2>
-  <p class="lead">把 <code>me@server</code> 换成你的主机，然后把这封信发给 agent。项目还没有正式版本，它会从源码编译。</p>
+  <p class="lead">把 <code>me@server</code> 换成你的主机，然后把这封信发给 agent。Linux 上它会下载<a href="https://github.com/zkrun/yichuan-protocol/releases">编译好的文件</a>，其他系统从源码编译。</p>
   <div class="send">
     <div>
 <pre class="note" tabindex="0" aria-label="发给 agent 的话"><code>帮我把驿传接到主机 me@server，取名 demo。
@@ -255,9 +255,9 @@ https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md
   </div>
   <div class="byhand">
     <h3>想自己动手</h3>
-<pre tabindex="0" aria-label="手动安装的命令"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
-cd yichuan-protocol
-cargo install --locked --path crates/ych-cli
+<pre tabindex="0" aria-label="手动安装的命令"><code><span class="cmd">f=ych-linux-$(uname -m)
+curl -fLO https://github.com/zkrun/yichuan-protocol/releases/latest/download/$f
+install -D -m 755 $f ~/.local/bin/ych
 cd ~/my-project
 ych enroll demo --via-ssh me@server</span></code></pre>
   </div>
