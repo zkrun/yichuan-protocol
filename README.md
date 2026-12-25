@@ -78,6 +78,26 @@ host.
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 - Design notes (Chinese): [docs/design/](docs/design/).
 
+## Connect a host
+
+For a Linux host you can reach over SSH, with key login, passwordless `sudo` and
+port 7022 open to the client. Run `ych enroll` in the agent's working directory:
+
+```sh
+cargo install --locked --path crates/ych-cli
+ych enroll demo --via-ssh me@server
+ych x demo -- uname -a
+```
+
+`enroll` sends its own executable to the host and installs it as a systemd
+service. If the client is not Linux, or the CPU differs, build `ych` for the host
+and pass it with `--binary`. The host entry and your private key are written to
+`.ych/`: keep that directory out of git. Then point your agent at
+[docs/AGENT.md](docs/AGENT.md).
+
+Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
+only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+
 ## Try it locally
 
 ```sh

@@ -68,6 +68,24 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。
 - 设计笔记：[docs/design/](docs/design/)。
 
+## 接上一台主机
+
+适用于能用 SSH 连上的 Linux 主机：要能用密钥登录、免密 `sudo`，并对客户端放行 7022 端口。
+`ych enroll` 在 agent 的工作目录里运行：
+
+```sh
+cargo install --locked --path crates/ych-cli
+ych enroll demo --via-ssh me@server
+ych x demo -- uname -a
+```
+
+`enroll` 会把本机的 `ych` 传到主机，装成 systemd 服务。本机不是 Linux，或者两边 CPU
+架构不同时，先编译一份主机能用的 `ych`，用 `--binary` 指定。主机条目和你的私钥写在 `.ych/`，
+不要提交到 git。最后让 agent 读[使用指南](docs/AGENT.zh-CN.md)。
+
+Windows 主机见 [deploy/windows.md](deploy/windows.md)；只能访问 HTTPS 的沙箱见
+[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+
 ## 在本机试一遍
 
 ```sh

@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-4.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-5.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -26,10 +26,10 @@
   <header class="bar wrap">
     <a class="brand" href="/"><span class="brand-zh">驿传</span> <span lang="en">Yichuan</span></a>
     <nav aria-label="页内导航">
-      <a class="nav-in" href="#run">用法</a>
+      <a class="nav-in" href="#run">怎么跑</a>
       <a class="nav-in" href="#ssh">和 SSH 的区别</a>
-      <a class="nav-in" href="#connect">接入</a>
-      <a class="nav-in" href="#start">上路</a>
+      <a class="nav-in" href="#handles">还能做什么</a>
+      <a class="nav-in" href="#start">三步接上</a>
       <a href="/en/" hreflang="en" lang="en">English</a>
       <a href="https://github.com/zkrun/yichuan-protocol">GitHub</a>
     </nav>
@@ -38,9 +38,9 @@
   <section class="hero wrap">
     <h1><span>马可以换，</span><span>信不会丢。</span></h1>
     <div class="intro">
-      <p>驿传是给 AI agent 用的远程执行协议。守护进程留在远端主机上，保管作业、输出和传输进度。命令行工具 <code>ych</code> 用完即走，下次凭作业号接着等。</p>
+      <p>驿传是给 AI agent 用的远程执行协议。任务留在主机上跑，工具调用超时、网络断开都不影响，agent 凭作业号回来接着等。</p>
       <p class="actions">
-        <a class="button" href="https://github.com/zkrun/yichuan-protocol">去 GitHub 看源码</a>
+        <a class="button" href="#start">三步接上</a>
         <a class="quiet" href="#ssh">和 SSH 有什么不同</a>
       </p>
     </div>
@@ -115,13 +115,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 <section id="ssh" class="band">
 <div class="wrap">
   <h2>和 SSH、Tailscale 有什么不同</h2>
-  <p class="lead">很多人用 Tailscale 加 SSH 让 agent 操作远端机器，短命令这样很好用。任务一长、连接一断，差别就出来了。三者管的事情不一样，也可以一起用。</p>
-
-  <ol class="roles">
-    <li><h3>修路</h3><p><b>Tailscale</b>让两台机器连得上。路通了，任务的事不归它管。</p></li>
-    <li><h3>开门</h3><p><b>SSH</b>登录进去，打开一个 shell。任务挂在这次连接上。</p></li>
-    <li class="us"><h3>守驿站</h3><p><b>驿传</b>守在主机上，替 agent 收着作业、输出、退出码和文件改动。</p></li>
-  </ol>
+  <p class="lead">Tailscale 让机器连得上，SSH 让人登录进去，驿传替 agent 守着任务。短命令用 SSH 就够，任务一长、连接一断，差别就出来了。</p>
 
   <figure class="race">
     <figcaption>同一个 7 分钟的任务，agent 每次工具调用最多 2 分钟</figcaption>
@@ -129,19 +123,19 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <h3>SSH</h3>
       <div class="track calls" aria-hidden="true"><i class="call s1"><b>ssh</b></i><span class="gone">调用超时，连接断开</span></div>
       <div class="track job" aria-hidden="true"><i class="line part"></i><i class="line lostline"></i></div>
-      <p>任务可能跟着断了，也可能还在跑。后面的输出和退出码都拿不到。</p>
+      <p>任务也许断了，也许还在跑。后面的输出和退出码都拿不到。</p>
     </div>
     <div class="runner">
       <h3>SSH + tmux</h3>
       <div class="track calls" aria-hidden="true"><i class="call k1"></i><i class="call k2"></i><i class="call k3"></i><i class="call k4"></i><i class="call k5"></i></div>
       <div class="track job" aria-hidden="true"><i class="line"></i></div>
-      <p>任务能跑完。前提是 agent 一开始就放进 tmux，再自己记会话名、存日志、留退出码、隔一会儿去看。</p>
+      <p>能跑完，但 agent 得提前放进 tmux，自己记会话名、存日志、留退出码。</p>
     </div>
     <div class="runner us">
       <h3>驿传</h3>
       <div class="track calls" aria-hidden="true"><i class="call y1"><b>x</b></i><i class="call y2"><b>wait</b></i><i class="call y3"><b>wait</b></i><i class="call y4"><b>wait</b></i><i class="call y5"><b>wait</b></i></div>
       <div class="track job" aria-hidden="true"><i class="line"></i><i class="end"></i></div>
-      <p>每条命令都是作业，不用提前打算。到时间先返回，凭作业号接着等，最后拿到退出码和整理过的输出。</p>
+      <p>每条命令都是作业。到时间先返回，凭作业号接着等，最后拿到退出码和整理过的输出。</p>
     </div>
   </figure>
 
@@ -151,28 +145,11 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <tr><th scope="row">回复丢了</th><td data-by="SSH">不知道执行了没有</td><td data-by="SSH + tmux">进会话里翻</td><td class="stamp"><strong>重试不重跑</strong>请求带幂等键，自动重试只算一次，<code>ych jobs</code> 也查得到</td></tr>
       <tr><th scope="row">引号和转义</th><td data-by="SSH">参数拼成一行，远端 shell 再解析一遍</td><td data-by="SSH + tmux">外面再套一层</td><td class="stamp"><strong>原样送到</strong>参数按数组传，脚本从标准输入送</td></tr>
       <tr><th scope="row">几千行输出</th><td data-by="SSH">全部送回，占满上下文</td><td data-by="SSH + tmux">抓屏，或自己写日志再筛</td><td class="stamp"><strong>只送要紧的</strong>首尾和报错附近先回来，其余在远端搜</td></tr>
-      <tr><th scope="row">输出里的密码</th><td class="both" colspan="2" data-by="两种都是"><span>原样显示</span></td><td class="stamp"><strong>自动遮住</strong>识别到的秘密换成占位符</td></tr>
-      <tr><th scope="row">改错了文件</th><td class="both" colspan="2" data-by="两种都是"><span>自己备份，自己还原</span></td><td class="stamp"><strong>退得回去</strong><code>ych undo</code> 恢复改动前的内容</td></tr>
       <tr><th scope="row">沙箱里放什么</th><td class="both" colspan="2" data-by="两种都是"><span>SSH 私钥，还要连得到主机</span></td><td class="stamp"><strong>可以空手</strong>平台能代附令牌时什么都不用放，否则放一把私钥</td></tr>
     </tbody>
   </table>
 
-  <div class="choose">
-    <div>
-      <h3>这些时候用 SSH 就好</h3>
-      <ul>
-        <li>你自己登录进去干活</li>
-        <li>端口转发、跳板机</li>
-        <li>git、rsync、Ansible 这类现成工具</li>
-        <li>不想在主机上多装一个守护进程</li>
-      </ul>
-    </div>
-    <div>
-      <h3>已经在用 Tailscale</h3>
-      <p>留着它。驿传的密钥模式可以直接走 Tailscale 的网络，主机不必开公网端口。Tailscale SSH 省掉的是管理密钥，任务仍然挂在 SSH 会话上。</p>
-      <p>首次安装可以借现有的 SSH：<code>ych enroll</code> 用它装好守护进程、交换指纹，之后不再需要。</p>
-    </div>
-  </div>
+  <p class="also">自己登录、转发端口、用 git 和 rsync，照旧用 SSH。驿传可以直接走你现有的 Tailscale 网络。</p>
 </div>
 </section>
 
@@ -220,35 +197,12 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
       <h3>文件改错了</h3>
       <p>改动记入日志。用 <code>ych log</code> 找到那一条，<code>ych undo</code> 恢复；文件后来又变过，就拒绝覆盖。</p>
     </article>
-    <article class="wide">
-      <div class="spec pair">
-<pre tabindex="0" aria-label="第一次调用"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
-cd ~/app
-export RUST_LOG=info
-EOF</code></pre>
-<pre tabindex="0" aria-label="第二次调用"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
-pwd; echo $RUST_LOG
-EOF
-<em>/home/demo/app
-info</em></code></pre>
-      </div>
-      <h3>记得上次在哪</h3>
-      <p>很快跑完的 <code>ych sh</code> 脚本，里面的 <code>cd</code> 和 <code>export</code> 会带到下一次。</p>
-    </article>
-    <article>
-      <div class="spec green chunks">
-        <svg viewBox="0 0 188 76" role="img" aria-label="共 60 块：断线前传了 37 块，再次执行只补 23 块"><path class="got" d="M0 0h12v12h-12zM16 0h12v12h-12zM32 0h12v12h-12zM48 0h12v12h-12zM64 0h12v12h-12zM80 0h12v12h-12zM96 0h12v12h-12zM112 0h12v12h-12zM128 0h12v12h-12zM144 0h12v12h-12zM160 0h12v12h-12zM176 0h12v12h-12zM0 16h12v12h-12zM16 16h12v12h-12zM32 16h12v12h-12zM48 16h12v12h-12zM64 16h12v12h-12zM80 16h12v12h-12zM96 16h12v12h-12zM112 16h12v12h-12zM128 16h12v12h-12zM144 16h12v12h-12zM160 16h12v12h-12zM176 16h12v12h-12zM0 32h12v12h-12zM16 32h12v12h-12zM32 32h12v12h-12zM48 32h12v12h-12zM64 32h12v12h-12zM80 32h12v12h-12zM96 32h12v12h-12zM112 32h12v12h-12zM128 32h12v12h-12zM144 32h12v12h-12zM160 32h12v12h-12zM176 32h12v12h-12zM0 48h12v12h-12z"/><path class="rest" d="M16 48h12v12h-12zM32 48h12v12h-12zM48 48h12v12h-12zM64 48h12v12h-12zM80 48h12v12h-12zM96 48h12v12h-12zM112 48h12v12h-12zM128 48h12v12h-12zM144 48h12v12h-12zM160 48h12v12h-12zM176 48h12v12h-12zM0 64h12v12h-12zM16 64h12v12h-12zM32 64h12v12h-12zM48 64h12v12h-12zM64 64h12v12h-12zM80 64h12v12h-12zM96 64h12v12h-12zM112 64h12v12h-12zM128 64h12v12h-12zM144 64h12v12h-12zM160 64h12v12h-12zM176 64h12v12h-12z"/></svg>
-        <p><span class="k-got">断线前 37 块</span><span class="k-rest">再来只补 23 块</span></p>
-      </div>
-      <h3>大文件传到一半</h3>
-      <p>上传进度存在主机上，再执行一次 <code>ych put</code>，只补缺的部分。</p>
-    </article>
   </div>
 </section>
 
 <section id="connect" class="wrap">
   <h2>两种接入方式</h2>
-  <p class="lead">都走 HTTPS 和 JSON，操作相同，区别在谁持有凭证、谁能看到内容。</p>
+  <p class="lead">操作完全一样，区别在谁拿着凭证、谁看得到内容。</p>
   <div class="ways">
     <article>
       <h3>密钥模式</h3>
@@ -256,12 +210,7 @@ info</em></code></pre>
         <li><b>客户端</b>持有私钥</li>
         <li class="host"><b>主机</b>只认登记过的指纹</li>
       </ol>
-      <dl>
-        <div><dt>适合</dt><dd>客户端能连到主机，例如同在一个 Tailscale 网络</dd></div>
-        <div><dt>确认主机</dt><dd>核对主机公钥指纹</dd></div>
-        <div><dt>加密</dt><dd>TLS 1.3，两端直达</dd></div>
-        <div><dt>谁能看到内容</dt><dd>只有客户端和主机</dd></div>
-      </dl>
+      <p>适合客户端连得上主机的情况，比如同在一个 Tailscale 网络。两端直接加密，内容只有客户端和主机看得到。</p>
     </article>
     <article>
       <h3>令牌模式</h3>
@@ -271,12 +220,7 @@ info</em></code></pre>
         <li><b>Cloudflare</b>隧道</li>
         <li class="host"><b>主机</b>核对令牌</li>
       </ol>
-      <dl>
-        <div><dt>适合</dt><dd>沙箱只能访问 HTTPS，由平台代为附上凭证</dd></div>
-        <div><dt>确认主机</dt><dd>隧道域名的证书，加上主机 ID</dd></div>
-        <div><dt>加密</dt><dd>HTTPS 逐段加密</dd></div>
-        <div><dt>谁能看到内容</dt><dd>平台的出口代理和 Cloudflare 也能看到</dd></div>
-      </dl>
+      <p>适合只能访问 HTTPS 的沙箱，凭证由平台附上。平台的出口代理和 Cloudflare 看得到内容。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">部署说明</a></p>
     </article>
   </div>
 </section>
@@ -285,32 +229,49 @@ info</em></code></pre>
 
 <section id="start" class="field finish">
 <div class="wrap">
-  <h2>上路</h2>
-  <div class="go">
-    <div>
-      <p class="lead">项目还在早期，没有正式版本，需要自己编译。</p>
-<pre tabindex="0" aria-label="获取源码并编译"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
+  <h2>三步接上</h2>
+  <p class="lead">项目还在早期，没有正式版本，需要自己编译。下面接的是一台 Linux 主机，用密钥模式。Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
+  <ol class="road steps">
+    <li>
+      <span class="no" aria-hidden="true">1</span>
+      <i class="rail" aria-hidden="true"></i>
+      <div class="stop">
+        <div><h3>装上 ych</h3><p>需要 Rust 工具链。</p></div>
+<pre tabindex="0" aria-label="安装命令"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
 cd yichuan-protocol
-cargo build</span></code></pre>
-      <ul class="next">
-        <li><a href="https://github.com/zkrun/yichuan-protocol#try-it-locally">在本机试一遍</a><span>README 里的步骤，不用远端主机</span></li>
-        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md">给 agent 的使用指南</a><span>教 agent 怎么用 ych</span></li>
-        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/spec/spec.md">协议规范</a><span>想自己实现客户端或主机端</span></li>
-      </ul>
-    </div>
-    <dl class="hosts">
-      <div><dt>Linux 主机</dt><dd>作业、会话、脱敏、文件读写与撤销、续传、交互和等待都已完成</dd></div>
-      <div><dt>Windows 主机</dt><dd>作业、PowerShell、文件操作和免密码安装都已完成，并在一台笔记本上实际验收过。不支持交互输入和终端作业</dd></div>
-    </dl>
-  </div>
+cargo install --locked --path crates/ych-cli</span></code></pre>
+      </div>
+    </li>
+    <li>
+      <span class="no" aria-hidden="true">2</span>
+      <i class="rail" aria-hidden="true"></i>
+      <div class="stop">
+        <div><h3>接上主机</h3><p>在 agent 的工作目录里运行。它借一次 SSH 装好守护进程，互相登记指纹。主机要能用密钥登录、免密 <code>sudo</code>，并放行 7022 端口。本机不是 Linux，就用 <code>--binary</code> 指定 Linux 版的 ych。私钥存在 <code>.ych/</code>，不要提交到 git。</p></div>
+<pre tabindex="0" aria-label="接入主机的命令"><code><span class="cmd">ych enroll demo --via-ssh me@server
+ych x demo -- uname -a</span></code></pre>
+      </div>
+    </li>
+    <li class="arrive">
+      <span class="no" aria-hidden="true">3</span>
+      <i class="rail" aria-hidden="true"></i>
+      <div class="stop">
+        <div><h3>交给 agent</h3><p>把这段话放进 agent 的说明文件，例如 AGENTS.md 或 CLAUDE.md。</p></div>
+<pre class="letter" tabindex="0" aria-label="写给 agent 的说明"><code>用 ych 在远程主机 demo 上执行命令。
+先读使用指南，照着做：
+<a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md">https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md</a></code></pre>
+      </div>
+    </li>
+  </ol>
   <div class="limits">
-    <div><h3>权限不会变小</h3><p>作业拥有守护进程账号的全部权限。脱敏防的是无意泄露，程序如果先把秘密变形再打印，拦不住。</p></div>
-    <div><h3>输出只当数据</h3><p>远端输出夹在带随机码的分隔线之间，提醒 agent 不要执行里面的指令。最终是否照做，取决于 agent。</p></div>
-    <div><h3>出事就地上锁</h3><p>在主机上运行 <code>ych lockdown</code> 拒绝后续操作，<code>ych panic</code> 还会杀掉正在运行的作业。解锁也只能在主机上做。</p></div>
+    <div><h3>权限不会变小</h3><p>作业拥有守护进程账号的全部权限。脱敏只防无意泄露，防不住有心绕过的程序。</p></div>
+    <div><h3>输出只当数据</h3><p>远端输出带随机码标记，提醒 agent 别执行里面的指令。最终是否照做，取决于 agent。</p></div>
+    <div><h3>出事就地上锁</h3><p>在主机上运行 <code>ych lockdown</code> 拒绝后续操作，<code>ych panic</code> 连运行中的作业一起杀掉。</p></div>
   </div>
   <footer>
     <span>驿传 Yichuan · MIT</span>
-    <a href="https://github.com/zkrun/yichuan-protocol">github.com/zkrun/yichuan-protocol</a>
+    <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#在本机试一遍">没有主机？在本机试一遍</a>
+    <a href="https://github.com/zkrun/yichuan-protocol/blob/main/spec/spec.md">协议规范</a>
+    <a href="https://github.com/zkrun/yichuan-protocol">GitHub</a>
   </footer>
 </div>
 </section>
