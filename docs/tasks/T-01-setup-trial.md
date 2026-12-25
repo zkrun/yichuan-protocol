@@ -20,11 +20,14 @@ Funnel 能不能承受驿传的长等待。
 1. 主机：记下 `systemctl status ychd.service` 的结果，确认原来没有装过。
 2. 只看[介绍页](https://yichuan-protocol.pages.dev/)和 README 的“接上一台主机”，照着做，不看别的文档。
 3. 记录：总共用了几条命令、几分钟，哪一句看不懂，哪一步靠猜。
-4. 客户端运行 `ych x demo -- uname -a`，再运行
+4. （`demo` 换成信里的主机名。）客户端运行 `ych x demo -- uname -a`，再运行
    `ych sh demo <<'EOF'`，内容为 `for i in $(seq 1 90); do echo $i; sleep 1; done`。
    中途断开客户端网络 20 秒再恢复，用 `ych wait demo <作业号>` 接着等。应看到 1 到 90，不缺不重。
-5. 用同一个配对码在另一个空目录里再 `ych join` 一次，应该被拒绝。
+5. 用同一个配对码在另一个空目录里再运行一次 `ych join --here <配对码>`（v0.2.0 没有 `--here`，去掉它），
+   应该被拒绝，说配对码无效、已用过或过期。
 6. 主机重启后，`ych x demo -- uptime` 应该直接可用。
+7. v0.3.0 起：换一个目录再运行 `ych x demo -- uptime`，应该照样可用。主机上 `ych clients` 找到这个
+   客户端，`ych revoke <名字>` 之后，客户端应该立刻被拒绝。
 
 ## B. Tailscale Funnel（`ych up --url`，v0.3.0 及以后）
 

@@ -230,32 +230,33 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <h2>Let your agent set it up</h2>
-  <p class="lead">First make sure the agent’s machine can connect to port 7022 on the host. That is easiest when both are on your tailnet; if it cannot, there are <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.md#connect-a-host">two other ways</a>. Then run <code>ych up</code> on the host. It installs the service and prints one <code>ych join</code> line. Put that line into the letter and send it to your agent. No SSH key needed.</p>
+  <p class="lead">Run one command on the host. It installs the service and prints a letter. Send the letter to your agent, and it does the rest. No SSH key needed.</p>
   <div class="byhand">
     <h3>On the host</h3>
-<pre tabindex="0" aria-label="Commands to run on the host"><code><span class="cmd">f=ych-linux-$(uname -m)
-curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/$f
-chmod +x ych &amp;&amp; ./ych up</span></code></pre>
+<pre tabindex="0" aria-label="Commands to run on the host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
+curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>
   <div class="send">
     <div>
-<pre class="note" tabindex="0" aria-label="Message for your agent"><code>Connect Yichuan to a remote host and name it demo.
-First install ych: step 1 of “Connect a host” in the README,
-https://github.com/zkrun/yichuan-protocol/blob/main/README.md
-Then run in your working directory:
-ych join <b>CODE-FROM-THE-HOST</b> --as demo
-ych x demo -- uname -a
+<pre class="note" tabindex="0" aria-label="Example of the letter that the host prints"><code>Please connect to my machine "demo" with ych, which runs commands on remote hosts for AI agents: https://github.com/zkrun/yichuan-protocol
+Your machine must be in my tailnet.
 
-From now on, use ych for every command on demo. Read the guide first:
-https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md
-Keep this rule in your instructions file.</code></pre>
-      <p class="tip">Click once to select it all. The code works once, for 10 minutes.</p>
+1. If `ych guide` does not work, install or update ych (Linux):
+   curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh
+2. Connect. The code works once, for 10 minutes:
+   ych join <b>ychp1,demo,…</b>
+3. Check it:
+   ych x demo -- uname -a
+4. Run `ych guide` and follow those rules.
+5. Add to your instructions file (such as AGENTS.md): run commands on demo with ych; rules: ych guide</code></pre>
+      <p class="tip">An example. Yours has the name of your host and a code that works once, for 10 minutes.</p>
     </div>
     <div class="ready">
       <h3>Have this ready</h3>
       <ul>
         <li>A Linux host with systemd where you can log in and use <code>sudo</code></li>
-        <li>A cloud host often knows only its private address. For an agent outside, open port 7022 and use <code>./ych up --addr PUBLIC_ADDRESS</code></li>
+        <li>The agent’s machine must be able to connect to the host; easiest when both are on your tailnet</li>
+        <li>Over the internet, open port 7022 and end with <code>up --addr PUBLIC_ADDRESS</code>. No open port? <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Use a tunnel</a></li>
       </ul>
       <p>Windows hosts run jobs and edit files but take no interactive input yet. They have <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">their own guide</a> (in Chinese).</p>
     </div>

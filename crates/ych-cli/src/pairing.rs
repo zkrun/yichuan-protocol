@@ -161,8 +161,9 @@ fn letter(code: &Code, minutes: u64) -> Result<String> {
     let host = &code.host;
     let check = if cfg!(windows) { "hostname" } else { "uname -a" };
     Ok(format!(
-        "Please connect to my machine \"{host}\" with ych, which runs commands on remote\n\
-         hosts for AI agents: https://github.com/zkrun/yichuan-protocol\n\
+        // One line per sentence: chat windows and terminals wrap by themselves.
+        "Please connect to my machine \"{host}\" with ych, which runs commands on remote hosts for AI agents: \
+         https://github.com/zkrun/yichuan-protocol\n\
          {need}\n\n\
          1. If `ych guide` does not work, install or update ych (Linux):\n   \
             {INSTALL}\n\
@@ -170,8 +171,8 @@ fn letter(code: &Code, minutes: u64) -> Result<String> {
             ych join {}\n\
          3. Check it:\n   \
             ych x {host} -- {check}\n\
-         4. Run `ych guide` and follow those rules. Add to your instructions file\n   \
-            (such as AGENTS.md): run commands on {host} with ych; rules: ych guide",
+         4. Run `ych guide` and follow those rules.\n\
+         5. Add to your instructions file (such as AGENTS.md): run commands on {host} with ych; rules: ych guide",
         code.print()
     ))
 }
