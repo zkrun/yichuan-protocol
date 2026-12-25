@@ -262,7 +262,9 @@ fn cleanup_after_main_exit() -> R {
     let h = Harness::start()?;
     let bg = h.work("cleanup-bg.txt");
     let _ = fs::remove_file(&bg);
-    let command = format!("start /b cmd /c ping -n 30 127.0.0.1 ^> {}", bg.display());
+    // The main process stays for two seconds: cleanup starts when it exits,
+    // and on a busy machine the background ping may not have written by then.
+    let command = format!("start /b cmd /c ping -n 30 127.0.0.1 ^> {} & ping -n 3 127.0.0.1 >nul", bg.display());
     let started = Instant::now();
     let v = h.call(
         "exec",
