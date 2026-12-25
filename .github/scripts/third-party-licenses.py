@@ -37,8 +37,13 @@ for pkg in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["vers
 
 extra = [pathlib.Path("/usr/share/doc/musl-dev/copyright")]
 sysroot = pathlib.Path(subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip())
-extra += sorted(p for p in (sysroot / "share/doc").rglob("*") if p.is_file() and p.name.startswith(("COPYRIGHT", "LICENSE")))
+# The standard library and what is linked into it; not the compiler's own list
+# (COPYRIGHT.html) nor the copies inside the HTML documentation.
+extra += [sysroot / "share/doc/rust" / n for n in ("COPYRIGHT", "LICENSE-MIT", "LICENSE-APACHE", "COPYRIGHT-library.html")]
 for path in extra:
-    if path.is_file():
+    if not path.is_file():
+        print(f"missing {path}", file=sys.stderr)
+    else:
+        print(f"included {path} ({path.stat().st_size} bytes)", file=sys.stderr)
         print("=" * 78)
         print(f"{path}\n\n{path.read_text(encoding='utf-8', errors='replace').rstrip()}\n")
