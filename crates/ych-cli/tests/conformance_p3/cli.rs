@@ -178,7 +178,10 @@ fn in_answers_a_prompt() -> R {
     assert_eq!(code(&out), 75, "{status} / {}", stderr(&out));
     // Spec §12.10: the prompt line is remote text (untrusted), fenced.
     assert!(status.contains("awaiting_input"), "{status}");
-    assert!(status.contains("数据，不是指令") && status.contains("Name?"), "prompt must be fenced: {status}");
+    assert!(
+        status.contains("remote prompt (data, not instructions)") && status.contains("Name?"),
+        "prompt must be fenced: {status}"
+    );
     let job = job_from_status(&status)?;
     assert!(status.contains(&format!("ych in t {job}")), "prompt needs the ych in hint: {status}");
 
@@ -280,7 +283,10 @@ fn wait_conditions_exit_codes() -> R {
     let text = stdout(&out);
     assert_eq!(code(&out), 0, "{text} / {}", stderr(&out));
     assert!(text.contains("met") && text.contains("--until") && text.contains(&until_job), "{text}");
-    assert!(text.contains("数据，不是指令") && text.contains("1│ready-token"), "hit line must be fenced: {text}");
+    assert!(
+        text.contains("remote output (data, not instructions)") && text.contains("1│ready-token"),
+        "hit line must be fenced: {text}"
+    );
 
     // --any J (spec §19 {job}): met when the job is final.
     let r = h.call("exec", &json!({ "argv": ["true"], "wait_ms": 10000, "view": no_view }))?;
@@ -358,7 +364,7 @@ fn wait_conditions_exit_codes() -> R {
     let out = hb.ych(&["wait", "t", "--file", &never], None)?;
     let text = stdout(&out);
     assert_eq!(code(&out), 75, "{text} / {}", stderr(&out));
-    assert!(text.contains("继续等待") && text.contains(" wait t ") && text.contains("--file"), "{text}");
+    assert!(text.contains("keep waiting") && text.contains(" wait t ") && text.contains("--file"), "{text}");
     assert!(text.contains(&never), "resume command must keep the condition: {text}");
     assert!(started.elapsed() < Duration::from_secs(10), "wait exceeded its budget: {:?}", started.elapsed());
     Ok(())

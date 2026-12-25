@@ -127,7 +127,7 @@ Claim by editing the row in your branch's first commit. Fill **Implementer** / *
 | C2 | tmux backend: `htop` screen, `q` quits; still usable after a daemon restart | ✅ conformance (#70, #71); mini + oci (#79) | `pty::survives_daemon_restart`, `screen::screen_after_daemon_restart` (+ P3-08 htop on hosts) |
 | C3 | `sleep 150` with stdin=null is never `awaiting_input` (start returns `running`, then `exited` on time) | ✅ conformance (#66); mini + oci (#79) | `awaiting::null_stdin_never_awaits` (+ P3-08 on hosts) |
 
-P3-08 follow-up (docs only, no card yet): AGENT.md should say to run `ych wait HOST JOB` after `ych in`; in the second trial the AI checked with `ych jobs` / `ych out` instead (no error came of it).
+P3-08 follow-up done 2026-12-25: AGENT.md says to run `ych wait HOST JOB` after `ych in`.
 
 ## W0-04 P3 contracts (2026-12-18, in review)
 
@@ -142,6 +142,7 @@ P3-08 follow-up (docs only, no card yet): AGENT.md should say to run `ych wait H
 ## Known gaps / notes
 
 - Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Chinese at `/`, English at `/en/`; change both, and `README.md` with `README.zh-CN.md`, together.
+- What `ych` prints is English only since 2026-12-25 (fences, hints; the prompt keywords `密码`/`口令` stay). The agent guide is `docs/AGENT.md` (English) and `docs/AGENT.zh-CN.md`, line for line the same rules; `agent_guide_smoke` checks both. Older cards and reviews quote the former Chinese text.
 - Linux only; Windows builds compile-gate the shim and signals (P4).
 - `authorized_clients` is read at startup only (reload: restart the daemon).
 - `job.wait` polls the job dir every 100 ms.
@@ -157,7 +158,7 @@ P3-08 follow-up (docs only, no card yet): AGENT.md should say to run `ych wait H
 - Carded: R-00 remaining medium/low → R-01; P1b-02 stream deferral → P1b-02b (spec §14.3 decided); P1b-04 view memory, P1b-01 line numbering, R-00 #11 fence → added to P1b-08 (spec §13.2 decided).
 - Not carded (minor, P1b-10): remote login shell must be POSIX; ssh stderr is discarded; URL from an ssh_config alias may be unreachable.
 - From the P1b-11 fresh-agent trial (#16): fold markers `⟨L…⟩` carry no byte offsets and `ych out` cannot search, so agents fetch output and search locally (→ P2-11 `job.lines`); the CLI status line says `KB` for KiB.
-- AGENT.md polish from the second trial (#16): say that later `ych x`/`ych sh` calls without `--cwd` use the saved cwd and env; saved `ych out` files start and end with a fence line, so file line numbers are original + 1; define "result unclear" (local timeout or no status line). CLI nit: `… ⟨前面已省略⟩ …` is printed even when the omission is in the middle.
+- AGENT.md polish from the second trial (#16), done 2026-12-25: later calls use the saved cwd and env, "result unclear" is defined, and the CLI no longer claims that the omitted part is always at the start. Still open: saved `ych out` files start and end with a fence line, so file line numbers are original + 1.
 
 ## P4 Windows line (W-00 #50, 2026-12-19, in review; fix round 2026-12-20)
 

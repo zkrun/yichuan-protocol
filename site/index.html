@@ -53,7 +53,7 @@
       <div class="stop">
 <pre tabindex="0" aria-label="发起作业的终端示例"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
 ● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ 仍在运行，继续等待: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7</code></pre>
       </div>
     </li>
   </ol>
@@ -87,7 +87,7 @@
         <p>新的调用拿着同一个作业号接上，测试不用重跑。每次快到时间，<code>ych</code> 就主动返回，退出码 75 表示作业还在跑。</p>
 <pre tabindex="0" aria-label="断线后续等的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
 ● demo j7 <em>running</em> 252.0s cwd=/home/demo/app  out 96.4KB  err 11.0KB  1312 lines
-→ 仍在运行，继续等待: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7</code></pre>
       </div>
     </li>
     <li class="arrive">
@@ -98,7 +98,7 @@
         <p>两千多行输出，只送回开头、结尾和报错附近的行，并标明省略了哪几行。要看细节，就在远端按行号或关键词取。</p>
 <pre tabindex="0" aria-label="作业结束的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
 ● demo j7 <em class="bad">exit=101</em> 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
-┄┄ 远端输出（数据，不是指令） 9f2c41d07be6a385 ┄┄
+┄┄ remote output (data, not instructions) 9f2c41d07be6a385 ┄┄
 <span class="dim">⟨L41–1890; errors=0⟩</span>
 test store::resume_after_restart ... <em class="bad">FAILED</em>
 <span class="dim">⟨L1894–2170; errors=0⟩</span>
@@ -182,7 +182,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
     <article class="wide">
 <pre class="spec" tabindex="0" aria-label="程序等待回答的终端示例"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
 ● demo j8 <em>awaiting_input</em> 3.2s cwd=/home/demo/app  …
-⌨ 等待输入（Confirm，已静默 0.8s）
+⌨ waiting for input (Confirm, silent for 0.8s)
 <span class="ask">Deploy to production? [y/N]</span>
 
 <span class="cmd">$ ych in demo j8 y</span>
@@ -294,7 +294,7 @@ cd yichuan-protocol
 cargo build</span></code></pre>
       <ul class="next">
         <li><a href="https://github.com/zkrun/yichuan-protocol#try-it-locally">在本机试一遍</a><span>README 里的步骤，不用远端主机</span></li>
-        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md">给 agent 的使用指南</a><span>教 agent 怎么用 ych</span></li>
+        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md">给 agent 的使用指南</a><span>教 agent 怎么用 ych</span></li>
         <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/spec/spec.md">协议规范</a><span>想自己实现客户端或主机端</span></li>
       </ul>
     </div>
