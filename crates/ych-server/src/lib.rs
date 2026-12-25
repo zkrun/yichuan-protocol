@@ -378,18 +378,19 @@ async fn serve(listener: TcpListener, acceptor: TlsAcceptor, state: Arc<State>) 
             let (active, activity) = tokio::sync::watch::channel(0);
             let peer = tls.get_ref().1.peer_certificates().and_then(|certs| certs.first());
             let fingerprint = peer.map(ych_auth::fingerprint).unwrap_or_default();
-            let client = peer.and_then(|cert| state.pairing.identify(cert)).map(Arc::new);
             let close = Arc::new(AtomicBool::new(false));
-            let close_on_unauth = client.is_none().then(|| Arc::clone(&close));
+            let close_on_unauth = Arc::clone(&close);
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let request = ActiveRequest::start(&active, close_on_unauth.clone());
+                let request = ActiveRequest::start(&active, Some(Arc::clone(&close_on_unauth)));
                 let state = Arc::clone(&state);
-                let client = client.clone();
                 let fingerprint = fingerprint.clone();
                 async move {
-                    let _request = request;
-                    Ok::<_, Infallible>(match client {
-                        Some(c) => handle_authorized(&state, &c, req).await,
+                    let mut request = request;
+                    Ok::<_, Infallible>(match state.pairing.identify(&fingerprint).await {
+                        Some(c) => {
+                            request.closes = None;
+                            handle_authorized(&state, &c, req).await
+                        }
                         None => {
                             let version = req.version();
                             let response = if pair::is_pair(&req) && !fingerprint.is_empty() {

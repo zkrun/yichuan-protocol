@@ -45,5 +45,27 @@ mkdir lan
 (cd lan && "$ych" join --here "$(jq -r .code ../up4.json)" && "$ych" x runner -- echo "over the network" | grep -F "over the network")
 "$ych" x runner -- echo "key mode still works" | grep -F "key mode still works"
 systemctl is-enabled ychd.service
-sudo systemctl disable --now ychd.service
+
+# An update keeps the clients and the running jobs, and makes no code.
+"$ych" --json x runner --no-wait -- sleep 60 > job.json || test $? = 75
+job=$(jq -r .job job.json)
+"$ych" up --no-code | grep -F "is now ych"
+"$ych" --json jobs runner | grep -F "\"$job\"" > /dev/null
+"$ych" clients
+
+# A revoked client is refused, the others are not.
+"$ych" revoke "$(jq -r .name up2.json)"
+if (cd other && "$ych" whoami runner); then echo "a revoked client got in" >&2; exit 1; fi
+"$ych" whoami runner
+
+# Uninstalling keeps the data; `ych up` takes it up again; --purge deletes it.
+"$ych" uninstall
+test ! -e /etc/systemd/system/ychd.service
+test ! -e ~/.config/ych/ych
+if "$ych" whoami runner; then echo "the daemon still answers" >&2; exit 1; fi
+"$ych" --json up --addr 127.0.0.1 --host-name runner > /dev/null
+"$ych" whoami runner
+"$ych" uninstall --purge
+test "$(ls -A ~/.config/ych)" = client
+test -s ~/.config/ych/client/config.toml
 echo "up smoke: ok"
