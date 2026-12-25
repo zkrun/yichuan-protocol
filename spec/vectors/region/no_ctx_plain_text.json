@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "",
+    "context_cut": true,
+    "read": "hello world\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"
+  },
+  "expected": {
+    "inside": false
+  }
+}

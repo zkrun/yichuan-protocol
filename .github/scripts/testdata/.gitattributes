@@ -1,0 +1,7 @@
+# Keep the fixture bytes independent of core.autocrlf so the summary self-test
+# (byte-for-byte diff of check-summary.sh output against *.md) is identical on
+# Windows and Linux.
+*.log text eol=lf
+*.md text eol=lf
+*.tsv text eol=lf
+*.sh text eol=lf

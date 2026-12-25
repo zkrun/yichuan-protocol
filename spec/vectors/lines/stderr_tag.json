@@ -1,0 +1,38 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "out\n"
+      },
+      {
+        "stream": "stderr",
+        "text": "err: bad\n"
+      }
+    ],
+    "query": {
+      "context": 1,
+      "max_matches": 20,
+      "grep": "bad"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "out"
+      },
+      {
+        "n": 2,
+        "stream": "stderr",
+        "text": "err: bad",
+        "hit": true
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

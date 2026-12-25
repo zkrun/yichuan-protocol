@@ -1,0 +1,37 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "first\r\nsecondx\b!\r\nthird\r\n"
+      }
+    ],
+    "query": {
+      "context": 0,
+      "max_matches": 20
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "first"
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "second!"
+      },
+      {
+        "n": 3,
+        "stream": "stdout",
+        "text": "third"
+      }
+    ],
+    "matches": 0,
+    "truncated": false,
+    "gaps": []
+  }
+}

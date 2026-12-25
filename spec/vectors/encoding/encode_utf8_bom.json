@@ -1,0 +1,11 @@
+{
+  "mode": "encode",
+  "input": {
+    "text": "a\n",
+    "encoding": "utf-8",
+    "bom": true
+  },
+  "expected": {
+    "hex": "efbbbf610a"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "Permission denied\nREFUSED\ncannot\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "Permission denied\nREFUSED\ncannot\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      1,
+      2,
+      3
+    ]
+  }
+}

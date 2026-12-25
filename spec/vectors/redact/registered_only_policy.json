@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "reg-secret-77"
+    ],
+    "policy": "registered_only",
+    "chunks": [
+      "reg=reg-secret-77 Authorization: Bearer raw_bearer_tok key=sk-rawtoken123456\n"
+    ]
+  },
+  "expected": {
+    "text": "reg=[REDACTED:204c] Authorization: Bearer raw_bearer_tok key=sk-rawtoken123456\n",
+    "placeholders": {
+      "204c": "reg-secret-77",
+      "9390": "raw_bearer_tok",
+      "b19e": "sk-rawtoken123456"
+    }
+  }
+}

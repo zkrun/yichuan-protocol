@@ -1,0 +1,18 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "warning: failures terrorize unfailed\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "warning: failures terrorize unfailed\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

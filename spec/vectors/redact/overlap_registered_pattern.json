@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "inner-reg"
+    ],
+    "policy": "full",
+    "chunks": [
+      "Authorization: Bearer pre_inner-reg_post\n",
+      "{\"authorization\":\"Bearer inner-reg-json\"}\n"
+    ]
+  },
+  "expected": {
+    "text": "Authorization: Bearer [REDACTED:9439]\n{\"authorization\":\"[REDACTED:6eb0]\"}\n",
+    "placeholders": {
+      "6eb0": "Bearer inner-reg-json",
+      "9439": "pre_inner-reg_post"
+    }
+  }
+}

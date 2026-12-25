@@ -1,0 +1,19 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "log \"unmatched quote {\"private_key\":\"line1\\\"quoted\\\"\\\\end\",",
+      "\"secret\":{\"inner\":\"nested_val\",\"n\":1}} done"
+    ]
+  },
+  "expected": {
+    "text": "log \"unmatched quote {\"private_key\":\"[REDACTED:4c44]\",\"secret\":[REDACTED:f883]} done",
+    "placeholders": {
+      "4c44": "line1\\\"quoted\\\"\\\\end",
+      "f883": "{\"inner\":\"nested_val\",\"n\":1}"
+    }
+  }
+}

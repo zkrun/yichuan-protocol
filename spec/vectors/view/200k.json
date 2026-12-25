@@ -1,0 +1,30 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "a\n",
+        "repeat": 99999
+      },
+      {
+        "stream": "stdout",
+        "text": "ERROR\n"
+      },
+      {
+        "stream": "stdout",
+        "text": "b\n",
+        "repeat": 100000
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "a ⟨×99999⟩\nERROR\nb ⟨×100000⟩\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      100000
+    ]
+  }
+}

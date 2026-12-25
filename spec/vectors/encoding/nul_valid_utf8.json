@@ -1,0 +1,9 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "610062"
+  },
+  "expected": {
+    "error": "unknown"
+  }
+}

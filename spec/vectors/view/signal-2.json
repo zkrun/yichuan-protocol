@@ -1,0 +1,20 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "command not found\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "command not found\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      1
+    ]
+  }
+}

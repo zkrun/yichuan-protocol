@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "",
+    "context_cut": true,
+    "read": "\n\n"
+  },
+  "expected": {
+    "inside": false
+  }
+}

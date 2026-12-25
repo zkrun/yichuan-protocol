@@ -1,0 +1,34 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "l1\nl2\nl3\nl4\n"
+      }
+    ],
+    "query": {
+      "context": 2,
+      "max_matches": 20,
+      "from": 2,
+      "to": 3
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "l2"
+      },
+      {
+        "n": 3,
+        "stream": "stdout",
+        "text": "l3"
+      }
+    ],
+    "matches": 0,
+    "truncated": false,
+    "gaps": []
+  }
+}

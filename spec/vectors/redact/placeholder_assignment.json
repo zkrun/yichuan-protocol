@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "password=[REDACTED:04c7]\n",
+      "password=pre_[REDACTED:04c7]_tail\n"
+    ]
+  },
+  "expected": {
+    "text": "password=[REDACTED:04c7]\npassword=[REDACTED:32bc]\n",
+    "placeholders": {
+      "32bc": "pre_[REDACTED:04c7]_tail"
+    }
+  }
+}

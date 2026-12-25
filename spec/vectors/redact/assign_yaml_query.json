@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "db:\n  password: yaml_pw_1\n  api_key: \"yaml_key_2\"\n",
+      "url=https://api.example.com/v1?api_key=qkey99&token=qtok88&page=2\n"
+    ]
+  },
+  "expected": {
+    "text": "db:\n  password: [REDACTED:4fe5]\n  api_key: \"[REDACTED:fe31]\"\nurl=https://api.example.com/v1?api_key=[REDACTED:fbce]&token=[REDACTED:d2fd]&page=2\n",
+    "placeholders": {
+      "4fe5": "yaml_pw_1",
+      "d2fd": "qtok88",
+      "fbce": "qkey99",
+      "fe31": "yaml_key_2"
+    }
+  }
+}

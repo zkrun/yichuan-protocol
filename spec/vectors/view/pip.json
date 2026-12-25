@@ -1,0 +1,22 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "pip 0%\rpip 5%\rpip 100%\r"
+      },
+      {
+        "stream": "stdout",
+        "text": "\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "pip 100%\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

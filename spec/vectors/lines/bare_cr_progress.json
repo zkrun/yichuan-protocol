@@ -1,0 +1,29 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "progress 10%\rprogress 100%\ndone\n"
+      }
+    ],
+    "query": {
+      "context": 0,
+      "max_matches": 20,
+      "grep": "100%"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "progress 100%",
+        "hit": true
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stderr",
+        "text": "a\nb\nc\nd"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "a\nb\nc\nd",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

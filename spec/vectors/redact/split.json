@@ -1,0 +1,20 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "mock-value"
+    ],
+    "policy": "full",
+    "chunks": [
+      "abc: mock-",
+      "value!"
+    ]
+  },
+  "expected": {
+    "text": "abc: [REDACTED:5f64]!",
+    "placeholders": {
+      "5f64": "mock-value"
+    }
+  }
+}

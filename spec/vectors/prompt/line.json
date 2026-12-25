@@ -1,0 +1,45 @@
+{
+  "spec": "§12.10 prompt::detect",
+  "cases": [
+    {
+      "line": ">>> ",
+      "kind": "line"
+    },
+    {
+      "line": "mysql> ",
+      "kind": "line"
+    },
+    {
+      "line": "user@host:~$ ",
+      "kind": "line"
+    },
+    {
+      "line": "root@box:/# ",
+      "kind": "line"
+    },
+    {
+      "line": "Name? ",
+      "kind": "line"
+    },
+    {
+      "line": "Enter value: ",
+      "kind": "line"
+    },
+    {
+      "line": "请输入名称：",
+      "kind": "line"
+    },
+    {
+      "line": "确定吗？",
+      "kind": "line"
+    },
+    {
+      "line": "irb(main):001:0> ",
+      "kind": "line"
+    },
+    {
+      "line": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:",
+      "kind": "line"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "build ok\nstep 2\n",
+    "context_cut": false,
+    "read": "AAAA\n"
+  },
+  "expected": {
+    "inside": false
+  }
+}

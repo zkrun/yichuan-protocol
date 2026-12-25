@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "Authorization: Bearer pre_[REDACTED:04c7]_post\n",
+      "Authorization: Bearer [REDACTED:04c7]\n"
+    ]
+  },
+  "expected": {
+    "text": "Authorization: Bearer [REDACTED:b738]\nAuthorization: Bearer [REDACTED:04c7]\n",
+    "placeholders": {
+      "b738": "pre_[REDACTED:04c7]_post"
+    }
+  }
+}

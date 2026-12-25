@@ -1,0 +1,20 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "p@ss\"w\\rd\n\t1"
+    ],
+    "policy": "registered_only",
+    "chunks": [
+      "{\"note\":\"before p@ss\\\"w\\\\",
+      "rd\\n\\t1 after\"}"
+    ]
+  },
+  "expected": {
+    "text": "{\"note\":\"before [REDACTED:163b] after\"}",
+    "placeholders": {
+      "163b": "p@ss\\\"w\\\\rd\\n\\t1"
+    }
+  }
+}

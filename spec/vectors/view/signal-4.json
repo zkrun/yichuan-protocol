@@ -1,0 +1,21 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "Segmentation fault\nout of memory\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "Segmentation fault\nout of memory\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      1,
+      2
+    ]
+  }
+}

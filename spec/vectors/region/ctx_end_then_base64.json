@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "-----BEGIN PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "context_cut": false,
+    "read": "AAAA"
+  },
+  "expected": {
+    "inside": false
+  }
+}

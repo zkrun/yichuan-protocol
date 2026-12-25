@@ -1,0 +1,24 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "/srv/app/.env",
+    "secrets": [],
+    "secret_store": {},
+    "file": "DB_PASSWORD=hunter2hunter2xx\nPORT=5432\n",
+    "edits": [
+      {
+        "old": "PORT=5432",
+        "new": "PORT=1"
+      },
+      {
+        "old": "PORT=1",
+        "new": "PORT=2"
+      }
+    ]
+  },
+  "expected": {
+    "masked": "DB_PASSWORD=[REDACTED:4f9b]\nPORT=5432\n",
+    "file": "DB_PASSWORD=hunter2hunter2xx\nPORT=2\n",
+    "replaced": 2
+  }
+}

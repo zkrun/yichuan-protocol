@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "{\"token\":\"[REDACTED:04c7]\"}\n",
+      "{\"api_key\":\"pre_[REDACTED:04c7]_json\"}\n"
+    ]
+  },
+  "expected": {
+    "text": "{\"token\":\"[REDACTED:04c7]\"}\n{\"api_key\":\"[REDACTED:0ac0]\"}\n",
+    "placeholders": {
+      "0ac0": "pre_[REDACTED:04c7]_json"
+    }
+  }
+}

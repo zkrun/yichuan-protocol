@@ -1,0 +1,81 @@
+{
+  "spec": "§12.10 prompt::detect",
+  "cases": [
+    {
+      "line": "PASSWORD：",
+      "kind": "password"
+    },
+    {
+      "line": "PaSsCoDe:",
+      "kind": "password"
+    },
+    {
+      "line": "Enter pin码:",
+      "kind": "password"
+    },
+    {
+      "line": "pin_pin:",
+      "kind": "password"
+    },
+    {
+      "line": "2pin:",
+      "kind": "line"
+    },
+    {
+      "line": "spin:",
+      "kind": "line"
+    },
+    {
+      "line": "Password？",
+      "kind": "line"
+    },
+    {
+      "line": "PINNED [y/n]:",
+      "kind": "confirm"
+    },
+    {
+      "line": "(Yes / No)?",
+      "kind": "confirm"
+    },
+    {
+      "line": "(y/n2)",
+      "kind": "confirm"
+    },
+    {
+      "line": "(y/ns):",
+      "kind": "line"
+    },
+    {
+      "line": "Password:  \t ",
+      "kind": "password"
+    },
+    {
+      "line": "密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密：",
+      "kind": "line"
+    },
+    {
+      "line": "密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密密:",
+      "kind": null
+    },
+    {
+      "line": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: \t",
+      "kind": "line"
+    },
+    {
+      "line": "[y/n",
+      "kind": "confirm"
+    },
+    {
+      "line": "Name?\u00a0",
+      "kind": null
+    },
+    {
+      "line": "paſſword:",
+      "kind": "line"
+    },
+    {
+      "line": "PASSWORD:",
+      "kind": "password"
+    }
+  ]
+}

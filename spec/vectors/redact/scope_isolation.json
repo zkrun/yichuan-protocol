@@ -1,0 +1,17 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "/etc/app/.env",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "Authorization: Bearer demo_token\n"
+    ]
+  },
+  "expected": {
+    "text": "Authorization: Bearer [REDACTED:e687]\n",
+    "placeholders": {
+      "e687": "demo_token"
+    }
+  }
+}

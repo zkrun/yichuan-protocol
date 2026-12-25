@@ -1,0 +1,9 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "efbbbfff"
+  },
+  "expected": {
+    "error": "encoding_mismatch"
+  }
+}

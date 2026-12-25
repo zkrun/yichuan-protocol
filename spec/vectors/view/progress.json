@@ -1,0 +1,24 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "0%\r100%\n\u001b[31m红\u001b[0m!\b\n"
+      },
+      {
+        "stream": "stderr",
+        "text": "ERROR: bad\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "100%\n红\nERROR: bad\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      3
+    ]
+  }
+}

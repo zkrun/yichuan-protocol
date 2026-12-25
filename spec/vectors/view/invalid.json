@@ -1,0 +1,28 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "bytes": [
+          228,
+          184
+        ]
+      },
+      {
+        "stream": "stdout",
+        "bytes": [
+          173,
+          255
+        ]
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "中�",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

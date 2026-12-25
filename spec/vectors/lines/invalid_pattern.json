@@ -1,0 +1,19 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "a\n"
+      }
+    ],
+    "query": {
+      "context": 2,
+      "max_matches": 20,
+      "grep": "(unclosed"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "error": "pattern"
+  }
+}

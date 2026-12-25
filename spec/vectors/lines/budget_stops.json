@@ -1,0 +1,32 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "aaaa\nbbbb\ncccc\n"
+      }
+    ],
+    "query": {
+      "context": 2,
+      "max_matches": 20
+    },
+    "budget": 10
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "aaaa"
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "bbbb"
+      }
+    ],
+    "matches": 0,
+    "truncated": true,
+    "gaps": []
+  }
+}

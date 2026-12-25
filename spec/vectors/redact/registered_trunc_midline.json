@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "super_secret_token_9876543210"
+    ],
+    "policy": "registered_only",
+    "chunks": [
+      "a: super_secret_",
+      "token_...\nb: super_secret_token_98\nc: ok"
+    ]
+  },
+  "expected": {
+    "text": "a: [REDACTED:0cd6]...\nb: [REDACTED:1f7c]\nc: ok",
+    "placeholders": {
+      "0cd6": "super_secret_token_",
+      "1f7c": "super_secret_token_98"
+    }
+  }
+}

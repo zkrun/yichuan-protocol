@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "API_KEY=alpha_key\nClient_Secret = \"beta secret\"\n",
+      "access_token='gamma_tok'\nDB_PASSWORD=delta_pw  # comment\npassword=\"\"\nif password == expected\n"
+    ]
+  },
+  "expected": {
+    "text": "API_KEY=[REDACTED:ce85]\nClient_Secret = \"[REDACTED:d2b2]\"\naccess_token='[REDACTED:7613]'\nDB_PASSWORD=[REDACTED:e84d]  # comment\npassword=\"\"\nif password == expected\n",
+    "placeholders": {
+      "7613": "gamma_tok",
+      "ce85": "alpha_key",
+      "d2b2": "beta secret",
+      "e84d": "delta_pw"
+    }
+  }
+}

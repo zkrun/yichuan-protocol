@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "https://alice:[REDACTED:04c7]@example.com/v1\n",
+      "https://alice:pre_[REDACTED:04c7]_url@example.com/v1\n"
+    ]
+  },
+  "expected": {
+    "text": "https://alice:[REDACTED:04c7]@example.com/v1\nhttps://alice:[REDACTED:27d1]@example.com/v1\n",
+    "placeholders": {
+      "27d1": "pre_[REDACTED:04c7]_url"
+    }
+  }
+}

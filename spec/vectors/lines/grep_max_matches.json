@@ -1,0 +1,35 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "x1\nx2\nx3\n"
+      }
+    ],
+    "query": {
+      "context": 0,
+      "max_matches": 2,
+      "grep": "x"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "x1",
+        "hit": true
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "x2",
+        "hit": true
+      }
+    ],
+    "matches": 3,
+    "truncated": true,
+    "gaps": []
+  }
+}

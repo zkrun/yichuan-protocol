@@ -1,0 +1,40 @@
+[package]
+name = "ych-platform"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ych-proto = { path = "../ych-proto" }
+ych-text = { path = "../ych-text" }
+anyhow = "1.0.105"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[features]
+test-hooks = []
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32.0", features = ["signal", "process", "fs", "user"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Wdk_System_SystemServices",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Services",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+] }
+
+[lints]
+workspace = true

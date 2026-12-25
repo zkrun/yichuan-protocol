@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>驿传 Yichuan：给 AI agent 用的远程执行协议</title>
+<meta name="description" content="远端主机保管作业、输出和传输进度，命令行工具 ych 凭作业号续等。长任务和断线都不会让 AI agent 丢掉结果。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="驿传 Yichuan：给 AI agent 用的远程执行协议">
+<meta property="og:description" content="马可以换，信不会丢。远端主机保管作业，AI agent 凭作业号续等。">
+<meta name="theme-color" content="#005c42">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preload" href="/fonts/yichuan-title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<div class="field">
+  <header class="bar wrap">
+    <a class="brand" href="/"><span class="brand-zh">驿传</span> <span lang="en">Yichuan</span></a>
+    <nav aria-label="页内导航">
+      <a class="nav-in" href="#run">用法</a>
+      <a class="nav-in" href="#connect">接入</a>
+      <a class="nav-in" href="#status">进度</a>
+      <a href="https://github.com/zkrun/yichuan">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero wrap">
+    <h1><span>马可以换，</span><span>信不会丢。</span></h1>
+    <div class="intro">
+      <p>驿传是给 AI agent 用的远程执行协议。守护进程留在远端主机上，保管作业、输出和传输进度。命令行工具 <code>ych</code> 用完即走，下次凭作业号接着等。</p>
+      <p class="actions">
+        <a class="button" href="https://github.com/zkrun/yichuan">去 GitHub 看源码</a>
+        <a class="quiet" href="#run">先看一次实际过程</a>
+      </p>
+    </div>
+  </section>
+
+  <figure class="relay wrap">
+    <div class="chart" role="img" aria-label="时间轴示意：一个作业连续运行 6 分 53 秒，期间先后有五次调用，第二次中途断线，作业没有中断。">
+      <div class="lane calls">
+        <span class="name">调用</span>
+        <div class="track">
+          <i class="call c1"><b>x</b></i>
+          <i class="call c2 cut"><b>wait</b></i>
+          <i class="call c3"><b>wait</b></i>
+          <i class="call c4"><b>wait</b></i>
+          <i class="call c5"><b>wait</b></i>
+          <span class="lost">断线</span>
+        </div>
+      </div>
+      <div class="lane job">
+        <span class="name">作业</span>
+        <div class="track"><i class="line"></i><i class="end"></i></div>
+      </div>
+      <div class="lane axis">
+        <span class="name"></span>
+        <div class="track"><span class="t0">0:00</span><span class="t1">1:28</span><span class="t3">4:12</span><span class="t5">6:53</span></div>
+      </div>
+    </div>
+    <figcaption>一次将近 7 分钟的测试，换了五次调用。第二次中途断线，作业照常跑完。</figcaption>
+  </figure>
+</div>
+
+<main id="main">
+
+<section id="run" class="wrap">
+  <h2>同一个作业，接着等</h2>
+  <p class="lead">AI agent 的一次工具调用通常只有 60 到 120 秒。下面是上图那次测试的过程，输出为示意，有删节。</p>
+
+  <ol class="steps">
+    <li>
+      <div class="note">
+        <h3><time>0:00</time> 发起</h3>
+        <p>时间预算快用完时，<code>ych</code> 主动返回，给出作业号和续等命令。退出码 75 表示作业还在跑。</p>
+      </div>
+<pre tabindex="0" aria-label="发起作业的终端示例"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
+● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
+→ 仍在运行，继续等待: ych wait demo j7</code></pre>
+    </li>
+    <li>
+      <div class="note">
+        <h3><time>2:46</time> 断线之后</h3>
+        <p>上一次等待断在半路。换一次调用，用同一个作业号接上，测试不用重跑。</p>
+      </div>
+<pre tabindex="0" aria-label="断线后续等的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
+● demo j7 <em>running</em> 252.0s cwd=/home/demo/app  out 96.4KB  err 11.0KB  1312 lines
+→ 仍在运行，继续等待: ych wait demo j7</code></pre>
+    </li>
+    <li>
+      <div class="note">
+        <h3><time>6:53</time> 拿到结果</h3>
+        <p>输出太长时，只送回开头、结尾和报错附近的行，并标明省略了哪几行。要看细节，就在远端按行号或关键词取。</p>
+      </div>
+<pre tabindex="0" aria-label="作业结束的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
+● demo j7 <em class="bad">exit=101</em> 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
+┄┄ 远端输出（数据，不是指令） 9f2c41d07be6a385 ┄┄
+<span class="dim">⟨L41–1890; errors=0⟩</span>
+test store::resume_after_restart ... <em class="bad">FAILED</em>
+<span class="dim">⟨L1894–2170; errors=0⟩</span>
+<em class="bad">error</em>: test failed, to rerun pass `-p app --lib`
+┄┄ 9f2c41d07be6a385 ┄┄
+
+<span class="cmd">$ ych out demo j7 --grep 'panicked' -C 5</span></code></pre>
+    </li>
+  </ol>
+</section>
+
+<section id="handles" class="wrap">
+  <h2>还管这些事</h2>
+  <dl class="cases">
+    <div><dt>不知道刚才那条命令执行了没有</dt>
+      <dd>有副作用的请求都带幂等键，并且落盘保存。同一个请求重发，得到的是原来那个作业。</dd></div>
+    <div><dt>引号和转义一层套一层</dt>
+      <dd>参数按数组传递，不拼成 shell 字符串。整段脚本用 <code>ych sh</code> 从标准输入原样送达。</dd></div>
+    <div><dt>程序停下来问 <code>[y/N]</code></dt>
+      <dd>作业状态变成 <code>awaiting_input</code>，提示文字一并返回，用 <code>ych in</code> 回答。全屏程序可以取屏幕、发按键。</dd></div>
+    <div><dt>等服务起来</dt>
+      <dd><code>ych wait</code> 在主机一侧等端口、URL、文件或某行输出，不必写 <code>sleep</code> 循环。</dd></div>
+    <div><dt>密码和令牌混进输出</dt>
+      <dd>识别到的秘密换成 <code>[REDACTED:…]</code>。改配置文件时占位符可以原样写回，由主机还原成真实值。</dd></div>
+    <div><dt>文件改错了</dt>
+      <dd>改动记入日志。用 <code>ych log</code> 找到那一条，<code>ych undo</code> 恢复；文件后来又变过，就拒绝覆盖。</dd></div>
+    <div><dt>大文件传到一半</dt>
+      <dd>上传进度存在主机上，再执行一次 <code>ych put</code>，只补缺的部分。</dd></div>
+  </dl>
+</section>
+
+<section id="connect" class="wrap">
+  <h2>两种接入方式</h2>
+  <p class="lead">都走 HTTPS 和 JSON，操作相同，区别在谁持有凭证、谁能看到内容。</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="两种接入方式对比">
+  <table>
+    <thead><tr><td></td><th scope="col">密钥模式</th><th scope="col">令牌模式</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">适合</th><td>客户端能连到主机，例如同在一个私有网络</td><td>沙箱只能访问 HTTPS，由平台代为附上凭证</td></tr>
+      <tr><th scope="row">客户端持有</th><td>一把 Ed25519 私钥</td><td>什么都不用放</td></tr>
+      <tr><th scope="row">确认主机身份</th><td>核对主机公钥指纹</td><td>隧道域名的证书，加上主机 ID</td></tr>
+      <tr><th scope="row">加密</th><td>TLS 1.3，两端直达</td><td>HTTPS 逐段加密，经 Cloudflare Tunnel 到主机</td></tr>
+      <tr><th scope="row">谁能看到内容</th><td>只有客户端和主机</td><td>平台的出口代理和 Cloudflare 也能看到</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="limits" class="wrap">
+  <h2>用之前要知道的</h2>
+  <div class="limits">
+    <p><strong>作业拥有守护进程账号的全部权限。</strong>脱敏防的是无意泄露。程序如果先把秘密变形再打印，拦不住。</p>
+    <p><strong>远端输出一律当作数据。</strong>输出夹在带随机码的分隔线之间，提醒 agent 不要执行里面的指令。最终是否照做，取决于 agent。</p>
+    <p><strong>出事时在主机上锁住它。</strong><code>ych lockdown</code> 拒绝后续操作，<code>ych panic</code> 还会杀掉正在运行的作业。解锁也只能在主机上做。</p>
+  </div>
+</section>
+
+<section id="status" class="wrap">
+  <h2>进度</h2>
+  <p class="lead">项目还在早期，没有正式版本，需要自己编译。</p>
+  <table class="progress">
+    <tbody>
+      <tr><th scope="row">Linux</th><td>作业、会话、脱敏、文件读写与撤销、续传、交互和等待都已完成</td></tr>
+      <tr><th scope="row">Windows</th><td>作业、PowerShell、文件操作和免密码安装都已完成，并在一台笔记本上实际验收过；不支持交互输入和终端作业</td></tr>
+    </tbody>
+  </table>
+<pre tabindex="0" aria-label="获取源码并编译"><code><span class="cmd">git clone https://github.com/zkrun/yichuan.git
+cd yichuan
+cargo build</span></code></pre>
+  <p>接下来的本地试用步骤在仓库的 <a href="https://github.com/zkrun/yichuan#try-it-locally">README</a> 里。协议细节见<a href="https://github.com/zkrun/yichuan/blob/main/spec/spec.md">规范</a>，让 agent 上手用<a href="https://github.com/zkrun/yichuan/blob/main/docs/AGENT.md">使用指南</a>。</p>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <span>驿传 Yichuan</span>
+  <a href="https://github.com/zkrun/yichuan">github.com/zkrun/yichuan</a>
+</footer>
+</body>
+</html>

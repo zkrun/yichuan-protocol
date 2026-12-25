@@ -1,0 +1,13 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "fffe2d4e87650d000a006100620063000d000a00"
+  },
+  "expected": {
+    "encoding": "utf-16le",
+    "bom": true,
+    "text": "中文\r\nabc\r\n",
+    "eol": "crlf",
+    "lf_text": "中文\nabc\n"
+  }
+}

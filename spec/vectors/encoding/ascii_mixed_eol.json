@@ -1,0 +1,13 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "610a620d0a63"
+  },
+  "expected": {
+    "encoding": "utf-8",
+    "bom": false,
+    "text": "a\nb\r\nc",
+    "eol": "mixed",
+    "lf_text": "a\nb\r\nc"
+  }
+}

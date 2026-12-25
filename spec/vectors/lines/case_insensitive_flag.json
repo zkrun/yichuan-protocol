@@ -1,0 +1,35 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "Error one\nerror two\nok\n"
+      }
+    ],
+    "query": {
+      "context": 0,
+      "max_matches": 20,
+      "grep": "(?i)^error"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "Error one",
+        "hit": true
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "error two",
+        "hit": true
+      }
+    ],
+    "matches": 2,
+    "truncated": false,
+    "gaps": []
+  }
+}

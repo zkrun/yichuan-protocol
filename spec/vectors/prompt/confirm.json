@@ -1,0 +1,45 @@
+{
+  "spec": "§12.10 prompt::detect",
+  "cases": [
+    {
+      "line": "Do you want to continue? [Y/n] ",
+      "kind": "confirm"
+    },
+    {
+      "line": "Proceed (y/N)? ",
+      "kind": "confirm"
+    },
+    {
+      "line": "Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
+      "kind": "confirm"
+    },
+    {
+      "line": "Overwrite? [n/Y]",
+      "kind": "confirm"
+    },
+    {
+      "line": "Remove file? (y / n)",
+      "kind": "confirm"
+    },
+    {
+      "line": "Delete [ yes / no ]:",
+      "kind": "confirm"
+    },
+    {
+      "line": "Apply [NO/YES]",
+      "kind": "confirm"
+    },
+    {
+      "line": "(yesterday/now)",
+      "kind": null
+    },
+    {
+      "line": "(y/nope)",
+      "kind": null
+    },
+    {
+      "line": "[y/n确认]",
+      "kind": "confirm"
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+//! Daemon configuration (`daemon.toml`).
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DaemonConfig {
+    /// Host name returned by `whoami`.
+    pub name: String,
+    /// Where sessions, jobs and the journal live.
+    pub state_dir: PathBuf,
+    /// Host identity (PEM).
+    pub cert: PathBuf,
+    pub key: PathBuf,
+    /// `SHA256:... name=... role=...` per line.
+    pub authorized_clients: PathBuf,
+    pub listen: Vec<Listen>,
+    /// Executable used for `shim` (defaults to the running binary).
+    #[serde(default)]
+    pub shim_exe: Option<PathBuf>,
+    /// Account the daemon runs as; used by the installer for systemd `User=`.
+    #[serde(default)]
+    pub run_as: Option<String>,
+    /// Bearer token hashes (spec §6.6). Default: `tokens` next to daemon.toml.
+    #[serde(default)]
+    pub tokens: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listen {
+    pub addr: SocketAddr,
+    #[serde(default)]
+    pub auth: AuthMode,
+    /// Default true. `false` is only valid for `auth = "bearer"` on a loopback
+    /// address (spec §5.2, §6.6); the daemon refuses to start otherwise.
+    #[serde(default)]
+    pub tls: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthMode {
+    #[default]
+    Key,
+    /// `Authorization: Bearer` checked against `tokens` (spec §6.6, P2-01).
+    Bearer,
+}
+
+impl Listen {
+    /// Whether TLS is enabled on this listener (defaults to true).
+    pub fn use_tls(&self) -> bool {
+        self.tls.unwrap_or(true)
+    }
+}
+
+impl DaemonConfig {
+    /// Parse and validate `daemon.toml` text; paths stay as written.
+    pub fn parse(text: &str) -> Result<Self> {
+        let cfg: DaemonConfig = toml::from_str(text)?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+        let mut cfg = Self::parse(&text).with_context(|| format!("parse {}", path.display()))?;
+        // Relative paths are relative to the config file.
+        let base = path.parent().unwrap_or(Path::new("."));
+        if cfg.tokens.is_none() {
+            cfg.tokens = Some(PathBuf::from("tokens"));
+        }
+        for p in [&mut cfg.state_dir, &mut cfg.cert, &mut cfg.key, &mut cfg.authorized_clients]
+            .into_iter()
+            .chain(cfg.shim_exe.iter_mut())
+            .chain(cfg.tokens.iter_mut())
+        {
+            if p.is_relative() {
+                *p = base.join(&*p);
+            }
+        }
+        Ok(cfg)
+    }
+
+    /// Validate listener constraints (spec §5.2, §6.6).
+    pub fn validate(&self) -> Result<()> {
+        anyhow::ensure!(!self.listen.is_empty(), "at least one listener is required");
+        for listen in &self.listen {
+            if !listen.use_tls() {
+                anyhow::ensure!(
+                    listen.auth == AuthMode::Bearer,
+                    "listen {}: tls = false is only allowed for bearer listeners",
+                    listen.addr
+                );
+                anyhow::ensure!(
+                    listen.addr.ip().is_loopback(),
+                    "listen {}: plain HTTP (tls = false) is only allowed on a loopback address",
+                    listen.addr
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Path to the bearer `tokens` file (defaults to `tokens` next to `daemon.toml`).
+    pub fn tokens_path(&self) -> PathBuf {
+        self.tokens.clone().unwrap_or_else(|| PathBuf::from("tokens"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_toml(body: &str) -> Result<DaemonConfig> {
+        let nanos =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("ych-cfg-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("daemon.toml");
+        std::fs::write(&path, body)?;
+        let res = DaemonConfig::load(&path);
+        let _ = std::fs::remove_dir_all(&dir);
+        res
+    }
+
+    fn base_toml(listen: &str) -> String {
+        format!(
+            "name = \"t\"\nstate_dir = \"state\"\ncert = \"c.pem\"\nkey = \"k.pem\"\n\
+             authorized_clients = \"ac\"\n{listen}"
+        )
+    }
+
+    #[test]
+    fn plain_http_only_for_loopback_bearer() -> Result<()> {
+        let ok_v4 = load_toml(&base_toml("[[listen]]\naddr = \"127.0.0.1:7023\"\nauth = \"bearer\"\ntls = false\n"))?;
+        assert!(!ok_v4.listen[0].use_tls());
+        assert!(ok_v4.tokens_path().ends_with("tokens"));
+
+        assert!(load_toml(&base_toml("[[listen]]\naddr = \"[::1]:7023\"\nauth = \"bearer\"\ntls = false\n")).is_ok());
+        assert!(load_toml(&base_toml("[[listen]]\naddr = \"0.0.0.0:7023\"\nauth = \"bearer\"\n")).is_ok());
+
+        for bad in [
+            "[[listen]]\naddr = \"0.0.0.0:7023\"\nauth = \"bearer\"\ntls = false\n",
+            "[[listen]]\naddr = \"[::]:7023\"\nauth = \"bearer\"\ntls = false\n",
+            "[[listen]]\naddr = \"192.0.2.1:7023\"\nauth = \"bearer\"\ntls = false\n",
+            "[[listen]]\naddr = \"127.0.0.1:7022\"\nauth = \"key\"\ntls = false\n",
+            "[[listen]]\naddr = \"[::1]:7022\"\ntls = false\n",
+        ] {
+            assert!(load_toml(&base_toml(bad)).is_err(), "expected failure for:\n{bad}");
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,29 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "line1\nlast_no_newline"
+      }
+    ],
+    "query": {
+      "context": 0,
+      "max_matches": 20,
+      "grep": "no_newline"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "last_no_newline",
+        "hit": true
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

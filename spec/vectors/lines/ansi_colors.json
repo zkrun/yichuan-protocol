@@ -1,0 +1,34 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "\u001b]0;build\u0007\u001b[32mok\u001b[0m\n\u001b[31;1mERROR\u001b[0m: boom\n"
+      }
+    ],
+    "query": {
+      "context": 1,
+      "max_matches": 20,
+      "grep": "^ERROR: boom$"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "ok"
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "ERROR: boom",
+        "hit": true
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

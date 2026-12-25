@@ -1,0 +1,24 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "/srv/app/.env",
+    "secrets": [],
+    "secret_store": {},
+    "file": "DB_PASSWORD=hunter2hunter2xx\nPORT=5432\n",
+    "edits": [
+      {
+        "old": "PORT=5432",
+        "new": "PORT=5432\nCOPY=[REDACTED:597e]"
+      }
+    ]
+  },
+  "expected": {
+    "masked": "DB_PASSWORD=[REDACTED:4f9b]\nPORT=5432\n",
+    "error": {
+      "code": "unknown_placeholder",
+      "edit": 0,
+      "token": "[REDACTED:597e]"
+    },
+    "note": "597e is the id of the same value in /srv/other/.env; ids never cross files"
+  }
+}

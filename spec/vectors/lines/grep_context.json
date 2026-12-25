@@ -1,0 +1,39 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "a\nb\nERROR x\nc\nd\ne\n"
+      }
+    ],
+    "query": {
+      "context": 1,
+      "max_matches": 20,
+      "grep": "ERROR"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "b"
+      },
+      {
+        "n": 3,
+        "stream": "stdout",
+        "text": "ERROR x",
+        "hit": true
+      },
+      {
+        "n": 4,
+        "stream": "stdout",
+        "text": "c"
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

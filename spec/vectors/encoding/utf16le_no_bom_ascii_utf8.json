@@ -1,0 +1,12 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "2d4e"
+  },
+  "expected": {
+    "encoding": "utf-8",
+    "bom": false,
+    "text": "-N",
+    "eol": "none"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: TEST,0000\n\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "context_cut": false,
+    "read": "AAAA"
+  },
+  "expected": {
+    "inside": true
+  }
+}

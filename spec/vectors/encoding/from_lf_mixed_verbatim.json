@@ -1,0 +1,10 @@
+{
+  "mode": "from_lf",
+  "input": {
+    "text": "a\nb\r\n",
+    "eol": "mixed"
+  },
+  "expected": {
+    "text": "a\nb\r\n"
+  }
+}

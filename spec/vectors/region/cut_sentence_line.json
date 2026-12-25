@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "x\nbuild finished in 3s\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "context_cut": true,
+    "read": "AAAA"
+  },
+  "expected": {
+    "inside": false
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "/srv/app/config.yaml",
+    "secrets": [],
+    "secret_store": {},
+    "file": "db:\n  password: hunter2hunter2xx\n  host: db.local\nslack: xoxb-1234567890-abcdefghij\n",
+    "edits": [
+      {
+        "old": "  password: [REDACTED:8b99]\n  host: db.local",
+        "new": "  password: [REDACTED:8b99]\n  host: db.internal"
+      }
+    ]
+  },
+  "expected": {
+    "masked": "db:\n  password: [REDACTED:8b99]\n  host: db.local\nslack: [REDACTED:54de]\n",
+    "file": "db:\n  password: hunter2hunter2xx\n  host: db.internal\nslack: xoxb-1234567890-abcdefghij\n",
+    "replaced": 1
+  }
+}

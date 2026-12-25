@@ -1,0 +1,300 @@
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      summary: ${{ steps.summarize.outputs.summary }}
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: 1
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux
+          tmux -V
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install
+          rustc -V
+          cargo -V
+
+      - name: Restore cargo cache
+        uses: actions/cache/restore@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: check-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            check-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            check-linux-
+
+      - name: Self-test summary script
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .github/scripts/testdata
+          out="$(mktemp)"
+          trap 'rm -f "$out"' EXIT
+          while IFS=$'\t' read -r name outcome want; do
+            [ -n "$name" ] || continue
+            got=0
+            env -u HEAD_SHA -u GITHUB_SERVER_URL -u GITHUB_REPOSITORY -u GITHUB_RUN_ID \
+              bash ../check-summary.sh "$name.log" "$outcome" > "$out" || got=$?
+            diff "$out" "$name.md"
+            if [ "$got" != "$want" ]; then
+              echo "FAIL $name: exit $got, want $want" >&2
+              exit 1
+            fi
+            echo "ok $name (exit $got)"
+          done < cases.tsv
+          bash long-test.sh
+
+      - name: Run ./check
+        id: check
+        shell: bash
+        run: |
+          set -o pipefail
+          ./check 2>&1 | tee check.log
+
+      - name: Summarize ./check
+        id: summarize
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          set -euo pipefail
+          rc=0
+          bash .github/scripts/check-summary.sh check.log "$CHECK_OUTCOME" > summary.md || rc=$?
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat summary.md
+          delimiter="ych_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "summary<<$delimiter"
+            cat summary.md
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Save cargo cache
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: check-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      summary: ${{ steps.summarize.outputs.summary }}
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: 1
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check line endings
+        run: |
+          set -euo pipefail
+          bad="$(git ls-files --eol | awk '$2 == "w/crlf" || $2 == "w/mixed" { print }')"
+          if [ -n "$bad" ]; then
+            echo "$bad" >&2
+            echo "working tree has CRLF or mixed line endings; .gitattributes requires LF" >&2
+            exit 1
+          fi
+          echo "eol ok"
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install
+          rustc -V
+          cargo -V
+          pwsh -v
+          powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+
+      - name: Restore cargo cache
+        uses: actions/cache/restore@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: check-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            check-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            check-windows-
+
+      - name: Run ./check
+        id: check
+        run: |
+          set -o pipefail
+          ./check 2>&1 | tee check.log
+
+      - name: Summarize ./check
+        id: summarize
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          set -euo pipefail
+          rc=0
+          bash .github/scripts/check-summary.sh check.log "$CHECK_OUTCOME" > raw-summary.md || rc=$?
+          if [ "$(head -n 1 raw-summary.md || true)" != "<!-- ych-check -->" ]; then
+            echo "check-summary.sh output does not start with the expected marker" >&2
+            cat raw-summary.md >&2 || true
+            exit 1
+          fi
+          {
+            echo '<!-- ych-check-windows -->'
+            echo '**Windows（windows-latest）**'
+            tail -n +2 raw-summary.md
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat summary.md
+          delimiter="ych_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "summary<<$delimiter"
+            cat summary.md
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Save cargo cache
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: check-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.run_id }}
+
+  comment:
+    needs: [check, windows]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post sticky PR comment
+        shell: bash
+        env:
+          SUMMARY: ${{ needs.check.outputs.summary }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SUMMARY" ]; then
+            printf '%s' "$SUMMARY" > summary.md
+          else
+            {
+              echo '<!-- ych-check -->'
+              echo '❌ summary unavailable'
+              echo
+              server="${GITHUB_SERVER_URL:-}"
+              repo="${GITHUB_REPOSITORY:-}"
+              run_id="${GITHUB_RUN_ID:-}"
+              if [ -n "$server" ] && [ -n "$repo" ] && [ -n "$run_id" ]; then
+                echo "Commit: \`${HEAD_SHA:-unknown}\` · Run: [$server/$repo/actions/runs/$run_id]($server/$repo/actions/runs/$run_id)"
+              else
+                echo "Commit: \`${HEAD_SHA:-unknown}\` · Run: local"
+              fi
+            } > summary.md
+          fi
+          existing="$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- ych-check -->"))) | .id')"
+          id="${existing%%$'\n'*}"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@summary.md
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@summary.md
+          fi
+
+      - name: Post sticky Windows PR comment
+        shell: bash
+        env:
+          SUMMARY: ${{ needs.windows.outputs.summary }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SUMMARY" ]; then
+            printf '%s' "$SUMMARY" > summary-windows.md
+          else
+            {
+              echo '<!-- ych-check-windows -->'
+              echo '❌ summary unavailable'
+              echo
+              server="${GITHUB_SERVER_URL:-}"
+              repo="${GITHUB_REPOSITORY:-}"
+              run_id="${GITHUB_RUN_ID:-}"
+              if [ -n "$server" ] && [ -n "$repo" ] && [ -n "$run_id" ]; then
+                echo "Commit: \`${HEAD_SHA:-unknown}\` · Run: [$server/$repo/actions/runs/$run_id]($server/$repo/actions/runs/$run_id)"
+              else
+                echo "Commit: \`${HEAD_SHA:-unknown}\` · Run: local"
+              fi
+            } > summary-windows.md
+          fi
+          existing="$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- ych-check-windows -->"))) | .id')"
+          id="${existing%%$'\n'*}"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@summary-windows.md
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@summary-windows.md
+          fi

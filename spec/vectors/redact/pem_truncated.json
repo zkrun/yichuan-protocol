@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "dump:\n-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIPartialKey",
+      "DataLine1\nPartialKeyDataLine2"
+    ]
+  },
+  "expected": {
+    "text": "dump:\n[REDACTED:a570]",
+    "placeholders": {
+      "a570": "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIPartialKeyDataLine1\nPartialKeyDataLine2"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "npm ERR! build\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "npm ERR! build\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      1
+    ]
+  }
+}

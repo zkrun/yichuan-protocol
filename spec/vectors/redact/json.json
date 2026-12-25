@@ -1,0 +1,17 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "{\"private_key\":\"example\"}"
+    ]
+  },
+  "expected": {
+    "text": "{\"private_key\":\"[REDACTED:c682]\"}",
+    "placeholders": {
+      "c682": "example"
+    }
+  }
+}

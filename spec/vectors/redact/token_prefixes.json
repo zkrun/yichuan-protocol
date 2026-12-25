@@ -1,0 +1,25 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "a=sk-proj-abcdef1234567890 b=ghp_1234567890abcdef123456 ",
+      "aws=AKIAIOSFODNN7EXAMPLE,AKIA1234567890ABCDEF ",
+      "slack=xoxb-1234567890-abcdef xoxp-9876543210-zyxwvu ",
+      "ok=task-12345678 sk-SK disk-abcdefgh\n"
+    ]
+  },
+  "expected": {
+    "text": "a=[REDACTED:b421] b=[REDACTED:4aca] aws=[REDACTED:bae4],[REDACTED:0c97] slack=[REDACTED:92ee] [REDACTED:0f27] ok=task-12345678 sk-SK disk-abcdefgh\n",
+    "placeholders": {
+      "0c97": "AKIA1234567890ABCDEF",
+      "0f27": "xoxp-9876543210-zyxwvu",
+      "4aca": "ghp_1234567890abcdef123456",
+      "92ee": "xoxb-1234567890-abcdef",
+      "b421": "sk-proj-abcdef1234567890",
+      "bae4": "AKIAIOSFODNN7EXAMPLE"
+    }
+  }
+}

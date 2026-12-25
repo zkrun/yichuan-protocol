@@ -1,0 +1,50 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "a\nE1\nb\nE2\nc\nd\n"
+      }
+    ],
+    "query": {
+      "context": 1,
+      "max_matches": 20,
+      "grep": "^E"
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 1,
+        "stream": "stdout",
+        "text": "a"
+      },
+      {
+        "n": 2,
+        "stream": "stdout",
+        "text": "E1",
+        "hit": true
+      },
+      {
+        "n": 3,
+        "stream": "stdout",
+        "text": "b"
+      },
+      {
+        "n": 4,
+        "stream": "stdout",
+        "text": "E2",
+        "hit": true
+      },
+      {
+        "n": 5,
+        "stream": "stdout",
+        "text": "c"
+      }
+    ],
+    "matches": 2,
+    "truncated": false,
+    "gaps": []
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "{\"Secret\":\"s_val\",\"TOKEN\":\"t_val\",\"Authorization\":\"Bearer auth_val\",",
+      "\"PRIVATE_KEY\":\"pk_val\",\"api_key\":\"ak_val\",\"password\":\"pw_val\",",
+      "\"token_count\":42,\"has_secret\":false,\"token\":\"\",\"secret\":null}"
+    ]
+  },
+  "expected": {
+    "text": "{\"Secret\":\"[REDACTED:9655]\",\"TOKEN\":\"[REDACTED:9fef]\",\"Authorization\":\"[REDACTED:0209]\",\"PRIVATE_KEY\":\"[REDACTED:75a6]\",\"api_key\":\"[REDACTED:b835]\",\"password\":\"[REDACTED:8c78]\",\"token_count\":42,\"has_secret\":false,\"token\":\"\",\"secret\":null}",
+    "placeholders": {
+      "0209": "Bearer auth_val",
+      "75a6": "pk_val",
+      "8c78": "pw_val",
+      "9655": "s_val",
+      "9fef": "t_val",
+      "b835": "ak_val"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "p@$$[w]+(0).*"
+    ],
+    "policy": "full",
+    "chunks": [
+      "raw",
+      "=p@",
+      "$$[",
+      "w]+",
+      "(0)",
+      ".* ",
+      "Aut",
+      "hor",
+      "iza",
+      "tio",
+      "n: ",
+      "Bea",
+      "rer",
+      " jw",
+      "t.p",
+      "art",
+      "1.p",
+      "art",
+      "2 k",
+      "=sk",
+      "-ad",
+      "v98",
+      "765",
+      "432",
+      "10 ",
+      "htt",
+      "ps:",
+      "//u",
+      ":u_",
+      "pw_",
+      "99@",
+      "hos",
+      "t/p",
+      " {\"",
+      "tok",
+      "en\"",
+      ":\"j",
+      "_to",
+      "k_8",
+      "8\"}"
+    ]
+  },
+  "expected": {
+    "text": "raw=[REDACTED:c99a] Authorization: Bearer [REDACTED:af17] k=[REDACTED:bd0c] https://u:[REDACTED:51f2]@host/p {\"token\":\"[REDACTED:3622]\"}",
+    "placeholders": {
+      "3622": "j_tok_88",
+      "51f2": "u_pw_99",
+      "af17": "jwt.part1.part2",
+      "bd0c": "sk-adv9876543210",
+      "c99a": "p@$$[w]+(0).*"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "mode": "encode",
+  "input": {
+    "text": "€\n",
+    "encoding": "gbk",
+    "bom": false
+  },
+  "expected": {
+    "hex": "800a"
+  }
+}

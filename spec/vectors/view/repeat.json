@@ -1,0 +1,22 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "ok\nok\nok\n"
+      },
+      {
+        "stream": "stderr",
+        "text": "warning\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "ok ⟨×3⟩\nwarning\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "feff00610062"
+  },
+  "expected": {
+    "encoding": "utf-16be",
+    "bom": true,
+    "text": "ab",
+    "eol": "none"
+  }
+}

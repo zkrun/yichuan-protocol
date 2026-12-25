@@ -1,0 +1,17 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "Authorization: Bearer demo_token\n"
+    ]
+  },
+  "expected": {
+    "text": "Authorization: Bearer [REDACTED:d1ff]\n",
+    "placeholders": {
+      "d1ff": "demo_token"
+    }
+  }
+}

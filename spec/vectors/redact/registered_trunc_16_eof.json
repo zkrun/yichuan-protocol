@@ -1,0 +1,20 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "0123456789abcdef_TAIL_999"
+    ],
+    "policy": "registered_only",
+    "chunks": [
+      "short=0123456789abcde; eof=0123456789",
+      "abcdef"
+    ]
+  },
+  "expected": {
+    "text": "short=0123456789abcde; eof=[REDACTED:4a63]",
+    "placeholders": {
+      "4a63": "0123456789abcdef"
+    }
+  }
+}

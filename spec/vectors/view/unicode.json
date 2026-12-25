@@ -1,0 +1,22 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "\u001b]title\u001b"
+      },
+      {
+        "stream": "stdout",
+        "text": "\\你好呀\b！"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "你好！",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": []
+  }
+}

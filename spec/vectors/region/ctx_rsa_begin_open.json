@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "log\n-----BEGIN RSA PRIVATE KEY-----\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "context_cut": false,
+    "read": "AAAA\n"
+  },
+  "expected": {
+    "inside": true
+  }
+}

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Everything CI runs. Must pass before every commit (AGENTS.md).
+set -euo pipefail
+export PATH="$HOME/.cargo/bin:$PATH"
+cd "$(dirname "$0")"
+# Windows: Cargo runs tests inside a Job Object without BREAKAWAY_OK, so
+# the daemon cannot start a shim outside its job there. Debug builds honour
+# this hook and keep the shim in the job (W-01; release builds fail closed,
+# spec §12.3). Other platforms ignore it.
+export YCH_TEST_SHIM_IN_JOB=1
+echo "== fmt";    cargo fmt --all -- --check
+echo "== clippy"; cargo clippy -q --workspace --all-targets -- -D warnings
+echo "== test";   cargo test --workspace --no-fail-fast -- --quiet
+echo "OK"

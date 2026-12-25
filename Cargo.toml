@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Tests mask 16 MiB view windows; unoptimised regex and byte loops made one
+# conformance test take 94 s. opt-level 2 keeps debug assertions and
+# overflow checks (8 s). Measured on #30, 2026-12-16.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.ych-text]
+opt-level = 2
+
+[profile.dev.package.ych-platform]
+opt-level = 2
+
+[profile.dev.package.ych-server]
+opt-level = 2

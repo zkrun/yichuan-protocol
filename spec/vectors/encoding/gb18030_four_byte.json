@@ -1,0 +1,12 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "b1edc7e9209439fc360a"
+  },
+  "expected": {
+    "encoding": "gb18030",
+    "bom": false,
+    "text": "表情 😀\n",
+    "eol": "lf"
+  }
+}

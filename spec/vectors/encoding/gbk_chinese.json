@@ -1,0 +1,12 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "d6d0cec4b2e2cad40ab5dab6fed0d00a"
+  },
+  "expected": {
+    "encoding": "gbk",
+    "bom": false,
+    "text": "中文测试\n第二行\n",
+    "eol": "lf"
+  }
+}

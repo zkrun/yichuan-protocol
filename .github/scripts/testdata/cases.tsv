@@ -1,0 +1,7 @@
+ok	success	0
+fail	failure	0
+ok-line-in-failure	failure	0
+success-unconfirmed	success	1
+unparsed-result	success	1
+unparsed-result-mixed	success	1
+cancelled	cancelled	0

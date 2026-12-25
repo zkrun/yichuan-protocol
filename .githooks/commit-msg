@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Every commit must name the model that wrote it (docs/tasks/README.md, 留名规则).
+msg_file="$1"
+if ! grep -qE '^Model: [A-Za-z0-9][A-Za-z0-9._ /-]*[A-Za-z0-9.)]' "$msg_file"; then
+  echo "commit rejected: add a trailer line 'Model: <model id>' (e.g. 'Model: claude-opus-5-5')" >&2
+  exit 1
+fi
+if grep -qE '^Merge ' "$msg_file" || grep -qE '^(Implemented-by|Reviewed-by):' "$msg_file"; then
+  if ! grep -qE '^Implemented-by: .+' "$msg_file" || ! grep -qE '^Reviewed-by: .+' "$msg_file"; then
+    echo "commit rejected: merge commits need both 'Implemented-by:' and 'Reviewed-by:' lines" >&2
+    exit 1
+  fi
+fi

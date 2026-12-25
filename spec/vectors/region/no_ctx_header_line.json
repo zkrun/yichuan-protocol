@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "",
+    "context_cut": true,
+    "read": "Proc-Type: 4,ENCRYPTED\n"
+  },
+  "expected": {
+    "inside": true
+  }
+}

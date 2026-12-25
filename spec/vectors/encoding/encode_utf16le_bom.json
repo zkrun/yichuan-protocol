@@ -1,0 +1,11 @@
+{
+  "mode": "encode",
+  "input": {
+    "text": "中\r\n",
+    "encoding": "utf-16le",
+    "bom": true
+  },
+  "expected": {
+    "hex": "fffe2d4e0d000a00"
+  }
+}

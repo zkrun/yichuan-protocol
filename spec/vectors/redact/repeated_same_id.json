@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "repeat-secret-42"
+    ],
+    "policy": "full",
+    "chunks": [
+      "one=repeat-",
+      "secret-42 two=repeat-secret-42 ",
+      "Authorization: Bearer repeat-secret-42\n"
+    ]
+  },
+  "expected": {
+    "text": "one=[REDACTED:5354] two=[REDACTED:5354] Authorization: Bearer [REDACTED:5354]\n",
+    "placeholders": {
+      "5354": "repeat-secret-42"
+    }
+  }
+}

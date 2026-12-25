@@ -1,0 +1,13 @@
+{
+  "mode": "detect",
+  "input": {
+    "hex": "d6d00db5da0d"
+  },
+  "expected": {
+    "encoding": "gbk",
+    "bom": false,
+    "text": "中\r第\r",
+    "eol": "cr",
+    "lf_text": "中\n第\n"
+  }
+}

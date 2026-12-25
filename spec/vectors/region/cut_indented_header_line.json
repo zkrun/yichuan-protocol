@@ -1,0 +1,10 @@
+{
+  "input": {
+    "context": "x\n  name: web\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    "context_cut": true,
+    "read": "AAAA"
+  },
+  "expected": {
+    "inside": true
+  }
+}

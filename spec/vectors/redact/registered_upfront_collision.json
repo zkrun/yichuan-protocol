@@ -1,0 +1,25 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [
+      "upfront_reg_3",
+      "upfront_reg_136",
+      "fixed_reg_ok"
+    ],
+    "policy": "full",
+    "chunks": [
+      "only=upfront_reg_3 ",
+      "fix=fixed_reg_ok ",
+      "token=pat_col_20400\n"
+    ]
+  },
+  "expected": {
+    "text": "only=[REDACTED:0dd424c7] fix=[REDACTED:c780] token=[REDACTED:c780cc44]\n",
+    "placeholders": {
+      "0dd424c7": "upfront_reg_3",
+      "c780": "fixed_reg_ok",
+      "c780cc44": "pat_col_20400"
+    }
+  }
+}

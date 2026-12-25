@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "/srv/app/.env",
+    "secrets": [],
+    "secret_store": {},
+    "file": "a=1\na=1\n",
+    "edits": [
+      {
+        "old": "a=1",
+        "new": "a=2",
+        "all": true
+      }
+    ]
+  },
+  "expected": {
+    "masked": "a=1\na=1\n",
+    "file": "a=2\na=2\n",
+    "replaced": 2
+  }
+}

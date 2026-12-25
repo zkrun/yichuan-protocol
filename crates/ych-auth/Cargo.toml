@@ -1,0 +1,14 @@
+[package]
+name = "ych-auth"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
+sha2 = "0.11.3"
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+{
+  "mode": "from_lf",
+  "input": {
+    "text": "x\ny\r\nz",
+    "eol": "crlf"
+  },
+  "expected": {
+    "text": "x\r\ny\r\nz"
+  }
+}

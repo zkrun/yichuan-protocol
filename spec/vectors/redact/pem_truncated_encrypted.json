@@ -1,0 +1,18 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j9",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "dump:\n-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00FF\n",
+      "\nMIIEowIBAAKCAQEAsecretbody\nMoreSecretBody=="
+    ]
+  },
+  "expected": {
+    "text": "dump:\n[REDACTED:1ebf]",
+    "placeholders": {
+      "1ebf": "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00FF\n\nMIIEowIBAAKCAQEAsecretbody\nMoreSecretBody=="
+    }
+  }
+}

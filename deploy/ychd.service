@@ -1,0 +1,14 @@
+[Unit]
+Description=Yichuan daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$run_as
+ExecStart=$HOME/.config/ych/ych daemon $HOME/.config/ych/daemon.toml
+KillMode=process
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

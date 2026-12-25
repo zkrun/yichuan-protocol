@@ -1,0 +1,11 @@
+{
+  "mode": "encode",
+  "input": {
+    "text": "表情 😀\n",
+    "encoding": "gb18030",
+    "bom": false
+  },
+  "expected": {
+    "hex": "b1edc7e9209439fc360a"
+  }
+}

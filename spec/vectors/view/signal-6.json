@@ -1,0 +1,23 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "Fatal\nPANIC\npanicked\nTraceback\n"
+      }
+    ],
+    "budget": 8000,
+    "mode": "auto"
+  },
+  "expected": {
+    "text": "Fatal\nPANIC\npanicked\nTraceback\n",
+    "truncated": false,
+    "omitted_ranges": [],
+    "signal_lines": [
+      1,
+      2,
+      3,
+      4
+    ]
+  }
+}

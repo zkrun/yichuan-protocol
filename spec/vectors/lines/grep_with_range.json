@@ -1,0 +1,41 @@
+{
+  "input": {
+    "chunks": [
+      {
+        "stream": "stdout",
+        "text": "ERR 1\nok 2\nok 3\nERR 4\nok 5\nERR 6\n"
+      }
+    ],
+    "query": {
+      "from": 3,
+      "to": 5,
+      "grep": "^ERR",
+      "context": 1,
+      "max_matches": 20
+    },
+    "budget": 8000
+  },
+  "expected": {
+    "lines": [
+      {
+        "n": 3,
+        "stream": "stdout",
+        "text": "ok 3"
+      },
+      {
+        "n": 4,
+        "stream": "stdout",
+        "text": "ERR 4",
+        "hit": true
+      },
+      {
+        "n": 5,
+        "stream": "stdout",
+        "text": "ok 5"
+      }
+    ],
+    "matches": 1,
+    "truncated": false,
+    "gaps": []
+  }
+}

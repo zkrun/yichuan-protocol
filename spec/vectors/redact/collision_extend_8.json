@@ -1,0 +1,21 @@
+{
+  "input": {
+    "host_key": "test-key",
+    "scope": "j7",
+    "secrets": [],
+    "policy": "full",
+    "chunks": [
+      "token=collide_val_195 ",
+      "token=collide_val_280 ",
+      "token=distinct_non_colliding_tok\n"
+    ]
+  },
+  "expected": {
+    "text": "token=[REDACTED:34cb46c4] token=[REDACTED:34cbcac4] token=[REDACTED:1e82]\n",
+    "placeholders": {
+      "1e82": "distinct_non_colliding_tok",
+      "34cb46c4": "collide_val_195",
+      "34cbcac4": "collide_val_280"
+    }
+  }
+}
