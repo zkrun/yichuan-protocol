@@ -993,10 +993,10 @@ creates no job. `pty` with `stdin` or `keep_background` is `400 bad_request`.
   a new process with that pid is a new candidate. `job.signal`
   (the daemon) uses the gate as its only anchor; with the gate not present
   it answers `delivered: false` and the shim's terminal-lost handling
-  ends the job. The answer is also `delivered: false` when the session
-  can no longer be identified part-way through (some members may have
-  received the signal): `delivered: true` only when a signal is known to
-  have been sent.
+  ends the job. `delivered` is `true` exactly when a signal is known to
+  have been sent to at least one member, also when the session can no
+  longer be identified part-way through (a killed job may be cleaned up
+  before the daemon has gone through all members; the shim ends the rest).
 - `exit` is the program's own status as the gate saw it, so an explicit
   signal gives `killed` with that signal and a timeout gives `timed_out`.
 - **Normal end** (the gate recorded the status), in this order: the
