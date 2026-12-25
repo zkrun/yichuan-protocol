@@ -60,6 +60,15 @@ mod unix {
     const MAX_STAGE_ATTEMPTS: u32 = 16;
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
+    /// Open `path` with `O_PATH`: follows symlinks, and neither blocks on a
+    /// FIFO nor counts as its reader. Not `OpenOptions::custom_flags`: std
+    /// clears the `O_ACCMODE` bits there, and musl counts `O_PATH` among them,
+    /// so a musl build would open the file for reading instead.
+    #[cfg(target_os = "linux")]
+    pub fn open_path(path: &Path) -> io::Result<File> {
+        Ok(File::from(open(path, OFlag::O_PATH | OFlag::O_CLOEXEC, Mode::empty())?))
+    }
+
     /// Publish `bytes` to `target`: write and set `attrs` inside a private
     /// staging directory, fsync, then rename over `target` (spec §4 item 5).
     pub fn publish(target: &Path, bytes: &[u8], attrs: Attrs) -> io::Result<()> {
@@ -425,6 +434,8 @@ mod unix {
 
 #[cfg(windows)]
 pub use crate::windows::fsx::{SpoolCommit, SpoolError, publish};
+#[cfg(target_os = "linux")]
+pub use unix::open_path;
 #[cfg(all(unix, any(test, feature = "test-hooks")))]
 #[doc(hidden)]
 pub use unix::{BeforeRenameHook, clear_fail_fchmod, fail_next_fchmod, set_before_rename_hook};
