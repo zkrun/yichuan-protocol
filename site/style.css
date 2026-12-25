@@ -1,7 +1,7 @@
-/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.roles h3、.ways h3、.feats h3、.versus 里的 th 和 strong、 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
+/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.roles h3、.ways h3、.feats h3、.road h3、.road time、.limits h3、.versus 里的 th 和 strong、 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
 @font-face {
   font-family: "Yichuan Title";
-  src: url("/fonts/yichuan-title-3.woff2") format("woff2");
+  src: url("/fonts/yichuan-title-4.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -22,6 +22,8 @@
   --bar: #14251e;
   --on-bar: #f5f8f5;
   --job: #d99a00;
+  --broken: #e0705c;
+  --field-rule: #2a7a61;
   --link: #00694b;
   --term: #10231c;
   --term-ink: #cfe0d7;
@@ -43,6 +45,8 @@
     --bar: #dfeae4;
     --on-bar: #0d1713;
     --job: #ffd042;
+    --broken: #ffab9c;
+    --field-rule: #1f6750;
     --link: #72cfa9;
     --term: #14241d;
   }
@@ -72,7 +76,7 @@ div.field::after { content: ""; position: absolute; inset: auto 0 0; height: 7px
 .brand { white-space: nowrap; }
 .brand-zh { font: 1.6rem/1 var(--title); margin-right: .3rem; }
 
-.hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem clamp(2rem, 6vw, 5rem); align-items: end; padding-block: clamp(2.5rem, 7vw, 5.5rem) clamp(2.5rem, 6vw, 4.5rem); }
+.hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 2rem clamp(2rem, 6vw, 5rem); align-items: end; padding-block: clamp(2rem, 5.5vw, 4.25rem) clamp(2.25rem, 5vw, 3.5rem); }
 h1 { margin: 0; font: 400 clamp(3.2rem, 8.6vw, 7rem)/1.12 var(--title); }
 h1 span { display: block; white-space: nowrap; }
 .intro p { margin: 0; max-width: 32em; }
@@ -81,49 +85,53 @@ h1 span { display: block; white-space: nowrap; }
 .button:hover { background: #ffdd75; }
 .quiet { color: inherit; }
 
-/* 接力图：上面的调用一段段换，下面的作业一条线到底。位置 = 秒数 / 412.6 */
-.relay { margin-block: 0; padding-bottom: clamp(2rem, 5vw, 3.5rem); }
-.lane { display: grid; grid-template-columns: 3.2rem 1fr; align-items: center; }
-.name { font-size: .9rem; color: var(--on-field-soft); }
+/* 驿路：黄线是作业，从首屏一直走到送达；旁边的绿条是一次次调用。首屏那一站和正文是两个 ol，线在齿孔处接上 */
+.road { --time: 5.5rem; list-style: none; margin-block: 0; }
+main .road { padding: 0; }
+.road li { position: relative; display: grid; grid-template-columns: var(--time) 2.75rem minmax(0, 1fr); }
+.road time { font: 400 1.9rem/1 var(--title); font-variant-numeric: tabular-nums; padding-top: .15rem; }
+.rail { grid-column: 2; position: relative; display: flex; flex-direction: column; gap: 10px; padding-block: 0 10px; }
+.rail::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; width: 6px; background: var(--job); }
+.seg { flex: 1; margin-left: 12px; width: 10px; background: var(--link); border-radius: 1px; }
+.stop { grid-column: 3; padding-bottom: clamp(2.75rem, 6vw, 4.25rem); }
+.road h3 { margin: 0 0 .4rem; font: 400 2.1rem/1.1 var(--title); }
+.road .stop > p { margin: 0; max-width: 42em; }
+.road pre { margin-top: 1.1rem; }
+.road .stop > .aside { margin-top: .75rem; font-size: .9rem; color: var(--soft); }
+.depart .rail::before { top: 4px; background: var(--letter); }
+.depart .rail::after { content: ""; position: absolute; z-index: 1; left: -6px; top: 0; width: 18px; height: 6px; background: var(--letter); }
+.depart .seg { margin-top: 12px; background: var(--on-field); }
+.depart pre { margin: 0; background: #06281d; }
+.intro-stop .stop { padding-block: clamp(3rem, 7vw, 5rem) clamp(2.5rem, 5vw, 3.5rem); }
+.road .stop > .lead { margin-bottom: 1.25rem; }
+.road .key { display: flex; gap: 1.5rem; font-size: .95rem; color: var(--soft); }
+.key span::before { content: ""; display: inline-block; margin-right: .5rem; vertical-align: -.1em; width: 6px; height: 1em; background: var(--job); }
+.key .k-call::before { width: 10px; background: var(--link); }
+.key .k-cut::before { width: 10px; background: var(--broken); }
+.rail .cut { flex: 0 0 45%; background: var(--broken); clip-path: polygon(0 0, 100% 0, 100% 100%, 55% calc(100% - 7px), 0 100%); }
+.arrive .rail { padding: 0; }
+.arrive .rail::before { bottom: auto; height: 1.1rem; }
+.arrive .rail::after { content: ""; position: absolute; z-index: 1; left: -10px; top: 1rem; width: 26px; height: 26px; border: 3px solid var(--job); background: radial-gradient(circle, var(--job) 5px, transparent 5.5px); }
+.arrive .stop { padding-bottom: 0; }
+
+/* 横向时间轴，用在和 SSH 的对比里 */
 .track { position: relative; height: 2.6rem; }
 .call { position: absolute; top: .55rem; height: 1.5rem; background: var(--on-field); color: #00452f; font-style: normal; border-radius: 2px; overflow: hidden; }
 .call b { display: block; padding-left: .45rem; font: 500 .8rem/1.5rem var(--mono); }
-.c1 { left: 0; width: 21.3%; }
-.c2 { left: 22.3%; width: 9.4%; }
-.c3 { left: 40.2%; width: 20.9%; }
-.c4 { left: 62.1%; width: 20.8%; }
-.c5 { left: 83.9%; width: 16.1%; }
-.cut { background: var(--snap); border-radius: 2px 0 0 2px; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 35%, 100% 60%, calc(100% - 7px) 100%, 0 100%); }
-.lost { position: absolute; left: 32.4%; top: .55rem; font-size: .8rem; line-height: 1.5rem; color: var(--snap); white-space: nowrap; }
-.job .track { height: 2rem; }
 .line { position: absolute; left: 0; right: 0; top: calc(50% - 3px); height: 6px; background: var(--letter); transform-origin: left; }
 .end { position: absolute; right: 0; top: calc(50% - 9px); width: 6px; height: 18px; background: var(--letter); }
-.axis .track { height: 1.5rem; font: .78rem/1.5rem var(--mono); color: var(--on-field-soft); }
-.axis .track span { position: absolute; transform: translateX(-50%); }
-.axis .track .t0 { left: 0; transform: none; }
-.axis .t1 { left: 21.3%; }
-.axis .t3 { left: 61.1%; }
-.axis .track .t5 { right: 0; transform: none; }
 figcaption { margin-top: 1rem; padding-left: 3.2rem; font-size: .95rem; color: var(--on-field-soft); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .line { animation: run 4.1s linear .4s backwards; }
-  .end { animation: show .2s linear 4.5s backwards; }
-  .call { animation: reach linear backwards; }
-  .c1 { animation-duration: .87s; animation-delay: .4s; }
-  .c2 { animation-duration: .39s; animation-delay: 1.31s; }
-  .c3 { animation-duration: .86s; animation-delay: 2.05s; }
-  .c4 { animation-duration: .85s; animation-delay: 2.95s; }
-  .c5 { animation-duration: .66s; animation-delay: 3.84s; }
-  .lost { animation: show .2s linear 1.7s backwards; }
+  .depart .rail::before { transform-origin: top; animation: run 1.6s cubic-bezier(.3, 0, .2, 1) .35s backwards; }
+  .depart .seg { transform-origin: top; animation: run 1.2s cubic-bezier(.3, 0, .2, 1) .35s backwards; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-@keyframes run { from { transform: scaleX(0); } }
-@keyframes reach { from { width: 0; } }
-@keyframes show { from { opacity: 0; } }
+@keyframes run { from { transform: scaleY(0); } }
 
 /* 正文 */
 main > section { padding-top: clamp(3.5rem, 8vw, 6rem); }
+main > #run { padding-top: 0; }
 h2 { margin: 0 0 .9rem; font: 400 clamp(2rem, 4.6vw, 3.1rem)/1.25 var(--title); text-wrap: balance; }
 .lead { margin: 0 0 2rem; max-width: 46em; text-wrap: pretty; color: var(--soft); }
 
@@ -134,11 +142,6 @@ pre em.bad { color: var(--snap); }
 .cmd { color: #fff; font-weight: 600; }
 .dim { color: var(--term-dim); }
 
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.25rem; }
-.steps li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: .9rem 2.5rem; align-items: start; }
-.steps h3 { margin: 0 0 .3rem; font-size: 1.1rem; }
-.steps time { margin-right: .4rem; font: 500 1rem var(--mono); color: var(--link); }
-.steps p { margin: 0; font-size: 1rem; }
 
 /* 还管这些事：上面是小样，下面是说明；同一行的小样等高 */
 .feats { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3.25rem 2rem; margin-top: 2rem; }
@@ -269,21 +272,35 @@ thead th, thead td { border-top: 0; font-size: 1.1rem; }
 tbody th { width: 9rem; font-weight: 600; white-space: nowrap; }
 tbody td { width: 42%; }
 
-.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem clamp(1.5rem, 4vw, 3rem); margin-top: 1.5rem; }
-.limits p { margin: 0; }
-.limits strong { display: block; margin-bottom: .35rem; }
+/* 收尾：和首屏同一块绿，齿孔在上沿 */
+.finish { margin-top: clamp(4rem, 9vw, 7rem); padding-block: clamp(4rem, 9vw, 6.5rem) 0; }
+.finish::before { content: ""; position: absolute; inset: 0 0 auto; height: 7px; background: radial-gradient(circle at 50% 0, var(--paper) 5.5px, transparent 6px) center top / 20px 7px repeat-x; }
+.finish h2 { font-size: clamp(2.8rem, 7vw, 5rem); line-height: 1.1; }
+.finish a { color: var(--letter); }
+.finish .lead { margin-bottom: 1.25rem; color: var(--on-field-soft); }
+.finish pre { background: #06281d; }
+.go { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2.5rem clamp(2rem, 6vw, 5rem); align-items: start; margin-top: 1.5rem; }
+.next { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+.next li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem; padding-block: .7rem; border-top: 1px solid var(--field-rule); }
+.next li:first-child { border-top: 0; }
+.next a { font-weight: 600; }
+.next span { color: var(--on-field-soft); }
+.hosts { margin: 0; }
+.hosts div + div { margin-top: 1.75rem; }
+.hosts dt { margin-bottom: .35rem; font-size: 1.15rem; font-weight: 600; }
+.hosts dd { margin: 0; color: var(--on-field-soft); }
+.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3rem); margin-top: clamp(3rem, 7vw, 5rem); padding-top: 2.25rem; border-top: 1px solid var(--field-rule); }
+.limits h3 { margin: 0 0 .4rem; font: 400 1.75rem/1.3 var(--title); }
+.limits p { margin: 0; color: var(--on-field-soft); }
+.limits code { color: var(--on-field); }
 
-.progress { margin-bottom: 1.75rem; }
-.progress td { width: auto; }
-#status pre { max-width: 46rem; }
-
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; margin-top: clamp(4rem, 9vw, 7rem); padding-block: 1.75rem 2.5rem; color: var(--soft); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; margin-top: clamp(3rem, 7vw, 5rem); padding-block: 1.5rem 2.25rem; border-top: 1px solid var(--field-rule); color: var(--on-field-soft); }
 .missing { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: start; gap: 1.5rem; }
 .missing p { margin: 0; }
 
 @media (max-width: 52rem) {
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .steps li, .ways, .limits, .choose, .roles, .runner { grid-template-columns: minmax(0, 1fr); }
+  .go, .ways, .limits, .choose, .roles, .runner { grid-template-columns: minmax(0, 1fr); }
   .roles li { border-right: 1px solid var(--rule); border-bottom: 0; }
   .roles .us { border-right-color: var(--field); }
   .runner h3 { grid-row: auto; }
@@ -307,12 +324,16 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
 @media (max-width: 34rem) {
   body { font-size: 1rem; }
   .nav-in { display: none; }
+  .next span { flex-basis: 100%; }
+  .road li { grid-template-columns: 2.1rem minmax(0, 1fr); }
+  .road time { grid-column: 2; grid-row: 1; font-size: 1.5rem; margin-bottom: .5rem; }
+  .rail { grid-column: 1; grid-row: 1 / 3; }
+  .rail::before { width: 5px; }
+  .seg { margin-left: 9px; width: 8px; }
+  .stop { grid-column: 2; }
+  .road h3 { font-size: 1.8rem; }
+  .arrive .rail::after { left: -8px; width: 21px; height: 21px; }
   h1 { font-size: clamp(2.6rem, 16.5vw, 4.4rem); }
-  .lane { grid-template-columns: 2.6rem 1fr; }
-  .call b { padding-left: .25rem; font-size: .7rem; }
-  .c2 b { font-size: 0; }
-  .lost { font-size: .75rem; left: 22.3%; top: -.95rem; }
-  figcaption { padding-left: 0; }
   pre { font-size: .8rem; padding-inline: 1rem; }
   .roles li { padding-inline: 1.25rem; }
   .pair { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding: 1.1rem; }
