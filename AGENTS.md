@@ -121,6 +121,12 @@ A protocol change = `spec/spec.md` + `ych-proto` types + a conformance test,
 - Windows linker: if clippy picks Git's `link.exe`, put the MSVC linker first on `PATH`
   or use the `x86_64-pc-windows-gnu` target with `rust-lld`.
 
+## Releasing
+
+Set `version` in `Cargo.toml`, write `docs/releases/vX.Y.Z.md`, wait for green CI on
+main, then push the tag `vX.Y.Z`. `.github/workflows/release.yml` tests, builds and
+publishes the Linux binaries (ADR-0019); never upload files by hand.
+
 ## Commands
 
 ```sh

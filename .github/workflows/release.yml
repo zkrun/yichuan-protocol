@@ -1,0 +1,152 @@
+name: release
+
+# A tag vX.Y.Z builds, tests and publishes the Linux binaries (ADR-0019).
+# Pull requests that touch these files run everything except the publish job.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/smoke.sh
+      - .github/scripts/third-party-licenses.py
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The full test suite against musl, on native machines of both architectures.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: 1
+    steps:
+      - &checkout
+        name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - &setup
+        name: Install musl and the Rust toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y musl-tools tmux
+          rustup toolchain install
+          rustup target add "$TARGET"
+          echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+
+      - name: Run all tests
+        run: cargo test --locked --workspace --target "$TARGET" --no-fail-fast -- --quiet
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      NAME: ych-linux-${{ matrix.arch }}
+      CARGO_TERM_COLOR: never
+    steps:
+      - *checkout
+
+      - name: Check that the tag matches the crate version
+        if: ${{ github.ref_type == 'tag' }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, crates $version" >&2; exit 1; }
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+
+      - *setup
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET" -p ych-cli
+          mkdir dist
+          install -m 755 "target/$TARGET/release/ych" "dist/$NAME"
+          ls -l dist
+          file "dist/$NAME"
+          if readelf -lW "dist/$NAME" | grep -q INTERP; then echo "not a static binary" >&2; exit 1; fi
+
+      - name: Smoke test here and in old and minimal containers
+        run: |
+          set -euo pipefail
+          .github/scripts/smoke.sh "dist/$NAME"
+          for image in centos:7 alpine:3.22; do
+            echo "== $image"
+            docker run --rm --init --network none -v "$PWD/dist:/dist:ro" -v "$PWD/.github/scripts:/scripts:ro" \
+              "$image" sh /scripts/smoke.sh "/dist/$NAME"
+          done
+
+      - name: Collect license texts
+        if: ${{ matrix.arch == 'x86_64' }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/third-party-licenses.py "$TARGET" > dist/THIRD-PARTY-LICENSES.txt
+          wc dist/THIRD-PARTY-LICENSES.txt
+          grep -q '^ring ' dist/THIRD-PARTY-LICENSES.txt
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.NAME }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+
+      - name: Download
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp LICENSE dist/
+          cd dist
+          sha256sum ych-linux-aarch64 ych-linux-x86_64 > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
+            ych-linux-x86_64 ych-linux-aarch64 SHA256SUMS LICENSE THIRD-PARTY-LICENSES.txt
