@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::p2_harness::{Harness, Opts, R, Res};
+use crate::p2_harness::{Harness, Opts, R, Res, free_port};
 
 fn code(out: &Output) -> i32 {
     out.status.code().unwrap_or(-1)
