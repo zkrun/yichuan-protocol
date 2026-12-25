@@ -257,18 +257,29 @@ async fn terminate() {
 
 // Keep the idle deadline disarmed across overlapping HTTP/2 requests.
 // Dropping a cancelled stream must also release its activity count.
-struct ActiveRequest(tokio::sync::watch::Sender<usize>);
+//
+// `closes` is set for an unknown client: the connection ends with its first
+// request, however that ends. A request whose stream is reset drops its
+// future, perhaps before the first poll, so the flag is stored on drop.
+struct ActiveRequest {
+    active: tokio::sync::watch::Sender<usize>,
+    closes: Option<Arc<AtomicBool>>,
+}
 
 impl ActiveRequest {
-    fn start(active: &tokio::sync::watch::Sender<usize>) -> Self {
+    fn start(active: &tokio::sync::watch::Sender<usize>, closes: Option<Arc<AtomicBool>>) -> Self {
         active.send_modify(|n| *n += 1);
-        Self(active.clone())
+        Self { active: active.clone(), closes }
     }
 }
 
 impl Drop for ActiveRequest {
     fn drop(&mut self) {
-        self.0.send_modify(|n| *n -= 1);
+        // Before the count: serve_io reads the flag when the count changes.
+        if let Some(close) = &self.closes {
+            close.store(true, Ordering::Release);
+        }
+        self.active.send_modify(|n| *n -= 1);
     }
 }
 
@@ -368,15 +379,13 @@ async fn serve(listener: TcpListener, acceptor: TlsAcceptor, state: Arc<State>) 
             let peer = tls.get_ref().1.peer_certificates().and_then(|certs| certs.first());
             let fingerprint = peer.map(ych_auth::fingerprint).unwrap_or_default();
             let client = peer.and_then(|cert| state.pairing.identify(cert)).map(Arc::new);
-            // Set once an unknown key has its answer: the connection ends.
             let close = Arc::new(AtomicBool::new(false));
-            let close_on_unauth = Arc::clone(&close);
+            let close_on_unauth = client.is_none().then(|| Arc::clone(&close));
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let request = ActiveRequest::start(&active);
+                let request = ActiveRequest::start(&active, close_on_unauth.clone());
                 let state = Arc::clone(&state);
                 let client = client.clone();
                 let fingerprint = fingerprint.clone();
-                let close_on_unauth = Arc::clone(&close_on_unauth);
                 async move {
                     let _request = request;
                     Ok::<_, Infallible>(match client {
@@ -392,7 +401,6 @@ async fn serve(listener: TcpListener, acceptor: TlsAcceptor, state: Arc<State>) 
                                 )
                                 .with_detail(serde_json::json!({ "fingerprint": fingerprint }))))
                             };
-                            close_on_unauth.store(true, Ordering::Release);
                             closing(response, version)
                         }
                     })
@@ -474,14 +482,16 @@ async fn serve_bearer(
             let close = Arc::new(AtomicBool::new(false));
             let close_on_unauth = Arc::clone(&close);
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let request = ActiveRequest::start(&active);
+                let request = ActiveRequest::start(&active, Some(Arc::clone(&close_on_unauth)));
                 let state = Arc::clone(&state);
                 let tokens_path = Arc::clone(&tokens_path);
-                let close_on_unauth = Arc::clone(&close_on_unauth);
                 async move {
-                    let _request = request;
+                    let mut request = request;
                     Ok::<_, Infallible>(match authenticate_bearer(&tokens_path, req.headers()).await {
-                        Some(c) => handle_authorized(&state, &c, req).await,
+                        Some(c) => {
+                            request.closes = None;
+                            handle_authorized(&state, &c, req).await
+                        }
                         None => {
                             let version = req.version();
                             let token = extract_bearer(req.headers()).map(str::to_owned);
@@ -494,7 +504,6 @@ async fn serve_bearer(
                                     "invalid or missing bearer token",
                                 ))),
                             };
-                            close_on_unauth.store(true, Ordering::Release);
                             closing(response, version)
                         }
                     })

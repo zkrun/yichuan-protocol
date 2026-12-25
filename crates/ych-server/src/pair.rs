@@ -46,31 +46,50 @@ impl Pairing {
         ych_auth::identify(&clients, cert).cloned()
     }
 
-    fn store(&self, credential: &Credential, name: &str, role: Role) -> Result<()> {
+    /// Work out the change while the code is still unused, so that a broken
+    /// file or a known credential does not cost one.
+    fn plan(&self, credential: &Credential, name: &str, role: Role) -> Result<Plan> {
         let role_name = if role == Role::Admin { "admin" } else { "ro" };
-        match credential {
+        Ok(match credential {
             Credential::Key(fingerprint) => {
                 let text = read_or_empty(&self.clients_file)?;
                 let listed = ych_auth::parse_authorized_clients(&text)?;
-                // Added by hand since the daemon started: that entry decides.
-                let client = match listed.into_iter().find(|c| c.fingerprint == *fingerprint) {
-                    Some(client) => client,
-                    None => {
-                        let line = format!("{fingerprint} name={name} role={role_name}");
-                        write_atomic_private(&self.clients_file, &with_line(text, &line))?;
-                        AuthorizedClient { fingerprint: fingerprint.clone(), name: name.to_owned(), role }
-                    }
-                };
-                self.clients.write().unwrap_or_else(|e| e.into_inner()).push(client);
+                match listed.into_iter().find(|c| c.fingerprint == *fingerprint) {
+                    // Added by hand since the daemon started.
+                    Some(client) => Plan::Listed(client),
+                    None => Plan::Add {
+                        file: self.clients_file.clone(),
+                        text: with_line(text, &format!("{fingerprint} name={name} role={role_name}")),
+                        client: Some(AuthorizedClient {
+                            fingerprint: fingerprint.clone(),
+                            name: name.to_owned(),
+                            role,
+                        }),
+                    },
+                }
             }
             Credential::Token(token) => {
                 let text = read_or_empty(&self.tokens_file)?;
+                bearer::parse_tokens(&text)?;
                 let line = format!("sha256:{} name={name} role={role_name}", bearer::hash(token));
-                write_atomic_private(&self.tokens_file, &with_line(text, &line))?;
+                Plan::Add { file: self.tokens_file.clone(), text: with_line(text, &line), client: None }
             }
-        }
-        Ok(())
+        })
     }
+
+    fn admit(&self, client: AuthorizedClient) {
+        let mut clients = self.clients.write().unwrap_or_else(|e| e.into_inner());
+        if !clients.iter().any(|c| c.fingerprint == client.fingerprint) {
+            clients.push(client);
+        }
+    }
+}
+
+enum Plan {
+    /// The key is in the file, but not yet known to this process.
+    Listed(AuthorizedClient),
+    /// Write `text` to `file`; a key client is then also known in memory.
+    Add { file: PathBuf, text: String, client: Option<AuthorizedClient> },
 }
 
 fn read_or_empty(path: &Path) -> Result<String> {
@@ -103,9 +122,12 @@ pub fn is_token(s: &str) -> bool {
     s.strip_prefix("ych_").is_some_and(|b| b.len() == 52 && b.bytes().all(|c| matches!(c, b'a'..=b'z' | b'2'..=b'7')))
 }
 
-/// Replace `path` with `contents`, readable by this account only.
+/// Replace `path` with `contents`, readable by this account only. A symbolic
+/// link stays one; its target is replaced.
 pub fn write_atomic_private(path: &Path, contents: &str) -> Result<()> {
     use std::io::Write;
+    let target = if path.is_symlink() { std::fs::canonicalize(path)? } else { path.to_owned() };
+    let path = target.as_path();
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
@@ -228,13 +250,24 @@ fn redeem(state: &State, headers: &hyper::HeaderMap, credential: &Credential, se
         eprintln!("ychd: pairing: {what}: {e:#}");
         ErrorBody::new(ErrorCode::Internal, what)
     };
+    let plan = state
+        .pairing
+        .plan(credential, &entry.name, entry.role)
+        .map_err(|e| internal("cannot read the registered clients", e))?;
+    let (file, text, client) = match plan {
+        Plan::Add { file, text, client } => (file, text, client),
+        Plan::Listed(client) => {
+            state.pairing.admit(client);
+            return Err(ErrorBody::new(ErrorCode::Exists, "this credential is already registered"));
+        }
+    };
     // Used up before it has any effect: a crash here costs a new code.
     write_atomic_private(&codes_file(&state.state_dir), &live_codes(&entries, now(), Some(&entry.sha256)))
         .map_err(|e| internal("cannot use up the pairing code", e))?;
-    state
-        .pairing
-        .store(credential, &entry.name, entry.role)
-        .map_err(|e| internal("cannot store the new credential; make a new code", e))?;
+    write_atomic_private(&file, &text).map_err(|e| internal("cannot store the new credential; make a new code", e))?;
+    if let Some(client) = client {
+        state.pairing.admit(client);
+    }
     match credential {
         Credential::Key(fingerprint) => eprintln!("ychd: paired client {} ({fingerprint})", entry.name),
         Credential::Token(_) => eprintln!("ychd: paired client {} (bearer token)", entry.name),

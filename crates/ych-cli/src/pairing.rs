@@ -136,6 +136,21 @@ pub(super) fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
         None => (key_url(&cfg, opts.addr.as_deref())?, Identity::load(&cfg.cert, &cfg.key)?.fingerprint()?),
     };
     check_url(&url)?;
+    // Refuses another account on Windows (spec §12.3 "Accounts").
+    let Some(_) = super::local_state_dir(cli, opts.daemon_config.as_deref(), "pair")? else {
+        return Ok(1);
+    };
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let owner = fs::metadata(&cfg.state_dir)
+            .with_context(|| format!("read {}; has the daemon been started?", cfg.state_dir.display()))?
+            .uid();
+        ensure!(
+            owner == ych_platform::shim::sudo::effective_uid(),
+            "run ych pair as the account of the daemon (uid {owner}), without sudo"
+        );
+    }
     let host_id = ych_server::pair::host_id(&cfg.state_dir)
         .context("this host has no id yet; start the daemon once, then run ych pair again")?;
     let name = match &opts.name {
@@ -184,15 +199,17 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     ensure!(!cfg.hosts.contains_key(&name), "{} already has a host {name:?}; pass --as NAME", path.display());
 
     let bearer = code.fp.is_empty();
-    let token_name = format!("{name}.token");
+    // Named after the code: a repeated `ych join` with it finds the token the
+    // host may already have, and no other entry uses the same file.
+    let token_name = format!("{name}-{}.token", &ych_auth::bearer::hash(&code.secret)[..8]);
+    let mut new_token = false;
     let mut entry = format!("\n[hosts.\"{name}\"]\nurl = \"{}\"\n", code.url);
     if bearer {
-        // Nothing refers to a token left by an attempt that failed.
         let file = dir.join(&token_name);
-        if file.try_exists()? {
-            fs::remove_file(&file)?;
+        if !file.try_exists()? {
+            super::create_new_private(&file, &format!("{}\n", ych_auth::bearer::generate()?))?;
+            new_token = true;
         }
-        super::create_new_private(&file, &format!("{}\n", ych_auth::bearer::generate()?))?;
         entry.push_str(&format!("host_id = \"{}\"\ntoken_file = \"{token_name}\"\n", code.host_id));
     } else {
         if cfg.cert.as_os_str().is_empty() && cfg.key.as_os_str().is_empty() {
@@ -220,17 +237,18 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     // `pair` and a key that this host already knows (spec §6.7).
     let check: Result<WhoamiResult, CallError> = connect()?.call("whoami", &serde_json::json!({})).await;
     if let Err(e) = check {
-        if bearer {
-            let _ = fs::remove_file(dir.join(&token_name));
-        }
         // `pair` failed first and knows more, unless it succeeded.
         let e = paired.err().unwrap_or(e);
+        // Without an answer the host may have registered the token: keep it.
+        if new_token && matches!(e, CallError::Api { .. }) {
+            let _ = fs::remove_file(dir.join(&token_name));
+        }
         return Err(match e {
             CallError::Api { body, .. } if body.error.code == ErrorCode::Unauthorized => {
                 anyhow!("{} refused the code: {}. Run `ych pair` there again", code.url, body.error.msg)
             }
             CallError::Transport(e) => anyhow!(
-                "no answer from {}: {e:#}. The code may still be good; check that this machine can reach that address",
+                "no answer from {}: {e:#}. Run the same command again when this machine can reach that address",
                 code.url
             ),
             e => anyhow!("{}: {e}", code.url),

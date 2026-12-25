@@ -15,7 +15,8 @@ leaves a working credential in the transcript.
   it**; the host records its fingerprint or hash. No answer ever carries a
   secret, so after a lost reply `whoami` tells whether pairing worked.
 - `pair` is the only op an unknown client may call. The secret has 256 bits, so
-  guessing needs no rate limit. The check that needs no lock comes first.
+  guessing needs no rate limit. The check that needs no lock comes first. A
+  connection of an unknown client ends with its first request, even a reset one.
 - The code is consumed before the credential is stored: a crash in between
   costs a new code, never a second use.
 - The code is plain text, not base64, so the owner sees where it leads.

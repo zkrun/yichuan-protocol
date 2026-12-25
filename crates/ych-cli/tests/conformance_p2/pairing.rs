@@ -1,8 +1,13 @@
 //! Pairing (spec §6.7, ADR-0020): `ych pair` on the host, `ych join` on a
 //! client the host has never seen, and the `pair` op itself.
 
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -82,7 +87,11 @@ fn join_with_a_token_keeps_the_role() -> R {
     let out = client(&dir, &["join", &code, "--as", "box"])?;
     assert!(out.status.success(), "{}", text(&out));
 
-    let token_file = dir.join("box.token");
+    let token_file = std::fs::read_dir(&dir)?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|x| x == "token"))
+        .ok_or("no token file")?;
     let token = std::fs::read_to_string(&token_file)?.trim().to_owned();
     assert_ne!(token, secret(&code)?, "the client makes its own token");
     #[cfg(unix)]
@@ -165,6 +174,99 @@ fn an_expired_code_is_refused() -> R {
         let body = serde_json::to_vec(&json!({ "code": secret }))?;
         refused(&pair(port, &token('a'), &[], &body)?, 401, "unauthorized")?;
     }
+    Ok(())
+}
+
+/// The host registered the token, but no reply came back. The same command
+/// finishes the job later: the client has kept the token it sent.
+#[test]
+fn join_again_after_lost_replies() -> R {
+    let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
+    let target = h.bearer_port.ok_or("no bearer port")?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}", listener.local_addr()?);
+    let silent = Arc::new(AtomicBool::new(true));
+    let quiet = Arc::clone(&silent);
+    // Ends with the test process.
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            if let Ok((_, reply)) = super::core_client::relay(&conn, target)
+                && !quiet.load(Ordering::Acquire)
+            {
+                let _ = (&conn).write_all(&reply);
+            }
+        }
+    });
+    let code = code(&h, &["--url", &url])?;
+    let dir = new_dir(&h, "patient")?;
+    let out = client(&dir, &["join", &code])?;
+    assert!(!out.status.success() && text(&out).contains("same command again"), "{}", text(&out));
+    assert_eq!(codes_on_disk(&h)?, "", "the host has accepted the token");
+    silent.store(false, Ordering::Release);
+    let out = client(&dir, &["join", &code])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let out = client(&dir, &["whoami", "t"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(std::fs::read_to_string(h.host_dir().join("tokens"))?.lines().count(), 1);
+    Ok(())
+}
+
+/// A key that the owner added by hand while the daemon runs joins without
+/// using up the code (`409 exists`).
+#[test]
+fn a_key_listed_by_hand_keeps_the_code() -> R {
+    let h = Harness::start()?;
+    let dir = new_dir(&h, "known")?;
+    let fp = keygen(&dir, "client")?;
+    let file = h.host_dir().join("authorized_clients");
+    let before = format!("{}{fp} name=byhand role=ro\n", std::fs::read_to_string(&file)?);
+    std::fs::write(&file, &before)?;
+    let out = client(&dir, &["join", &code(&h, &[])?])?;
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(std::fs::read_to_string(&file)?, before);
+    assert_eq!(codes_on_disk(&h)?.lines().count(), 1, "the code is still unused");
+    // The role is the one in the file, not the code's.
+    let out = client(&dir, &["x", "t", "--", "hostname"])?;
+    assert!(!out.status.success() && text(&out).to_lowercase().contains("forbidden"), "{}", text(&out));
+    Ok(())
+}
+
+/// An unknown client that resets its `pair` request must not keep the
+/// connection (and one of the daemon's 64 places) for the idle minute.
+#[test]
+fn a_reset_pair_request_ends_the_connection() -> R {
+    fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8> {
+        let mut f = (payload.len() as u32).to_be_bytes()[1..].to_vec();
+        f.extend_from_slice(&[kind, flags]);
+        f.extend_from_slice(&stream.to_be_bytes());
+        f.extend_from_slice(payload);
+        f
+    }
+    let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
+    let mut s = TcpStream::connect(("127.0.0.1", h.bearer_port.ok_or("no bearer port")?))?;
+    // HPACK: POST, http, then :path, :authority and authorization as literals.
+    let mut head = vec![0x83, 0x86];
+    for (name, value) in [(&[0x04][..], "/v1/pair"), (&[0x01], "host"), (&[0x0f, 0x08], "Bearer nobody")] {
+        head.extend_from_slice(name);
+        head.push(value.len() as u8);
+        head.extend_from_slice(value.as_bytes());
+    }
+    let mut start = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+    start.extend(frame(4, 0, 0, &[])); // SETTINGS
+    start.extend(frame(1, 4, 1, &head)); // HEADERS, END_HEADERS; the body never comes
+    s.write_all(&start)?;
+    std::thread::sleep(Duration::from_millis(500));
+    s.write_all(&frame(3, 0, 1, &8u32.to_be_bytes()))?; // RST_STREAM, CANCEL
+    let asked = Instant::now();
+    s.set_read_timeout(Some(Duration::from_secs(20)))?;
+    let mut rest = Vec::new();
+    match s.read_to_end(&mut rest) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+        Err(e) => return Err(format!("the connection is still open: {e}").into()),
+    }
+    // Sooner than any idle timeout (10 s before a request, 60 s after).
+    assert!(asked.elapsed() < Duration::from_secs(8), "{:?}", asked.elapsed());
     Ok(())
 }
 
