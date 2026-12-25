@@ -3,8 +3,10 @@
 Usage: python3 third-party-licenses.py TARGET > THIRD-PARTY-LICENSES.txt
 Follows normal and build dependencies of ych-cli; dev dependencies are left out.
 """
+import html
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -35,15 +37,17 @@ for pkg in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["vers
         if path.is_file() and path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "COPYRIGHT", "NOTICE", "UNLICENSE")):
             print(f"--- {path.name}\n{path.read_text(encoding='utf-8', errors='replace').rstrip()}\n")
 
-extra = [pathlib.Path("/usr/share/doc/musl-dev/copyright")]
+# musl, and the Rust standard library with what is linked into it. The
+# toolchain's COPYRIGHT.html is about the compiler, which is not shipped.
 sysroot = pathlib.Path(subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip())
-# The standard library and what is linked into it; not the compiler's own list
-# (COPYRIGHT.html) nor the copies inside the HTML documentation.
-extra += [sysroot / "share/doc/rust" / n for n in ("COPYRIGHT", "LICENSE-MIT", "LICENSE-APACHE", "COPYRIGHT-library.html")]
-for path in extra:
-    if not path.is_file():
-        print(f"missing {path}", file=sys.stderr)
-    else:
-        print(f"included {path} ({path.stat().st_size} bytes)", file=sys.stderr)
-        print("=" * 78)
-        print(f"{path}\n\n{path.read_text(encoding='utf-8', errors='replace').rstrip()}\n")
+for title, path in [
+    ("musl", pathlib.Path("/usr/share/doc/musl-dev/copyright")),
+    ("Rust standard library", sysroot / "share/doc/rust/COPYRIGHT-library.html"),
+]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix == ".html":
+        text = re.sub(r"<(style|script|head)\b.*?</\1>", "", text, flags=re.S)
+        text = html.unescape(re.sub(r"<[^>]+>", "", text))
+        text = re.sub(r"\n\s*\n+", "\n\n", text)
+    print("=" * 78)
+    print(f"{title}\n\n{text.strip()}\n")
