@@ -141,6 +141,7 @@ P3-08 follow-up done 2026-12-25: AGENT.md says to run `ych wait HOST JOB` after 
 
 ## Known gaps / notes
 
+- Test flake seen on #2 (public repo, 2026-12-25, Linux, run 51803003975): `conformance_p3 input::op_get_finds_input_key_with_job`, "daemon did not start". Probable cause, not proven: `free_port()` in the harnesses releases the port before the daemon binds it, so a parallel test can take it. Fix idea: retry with a new port when the daemon exits early.
 - Releases (2026-12-25, ADR-0019): a tag `vX.Y.Z` publishes static Linux binaries for x86_64 and aarch64 (`.github/workflows/release.yml`; AGENTS.md "Releasing"). Windows and macOS build from source; macOS is not covered by CI.
 - Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Chinese at `/`, English at `/en/`; change both, and `README.md` with `README.zh-CN.md`, together.
 - What `ych` prints is English only since 2026-12-25 (fences, hints; the prompt keywords `密码`/`口令` stay). The agent guide is `docs/AGENT.md` (English) and `docs/AGENT.zh-CN.md`, line for line the same rules; `agent_guide_smoke` checks both. Older cards and reviews quote the former Chinese text.

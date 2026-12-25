@@ -115,11 +115,9 @@ fn open_regular(abs: &Path) -> ApiResult<File> {
     use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    const O_PATH: i32 = 0x20_0000;
     const O_CLOEXEC: i32 = 0x8_0000;
 
-    let path_file =
-        std::fs::OpenOptions::new().read(true).custom_flags(O_PATH | O_CLOEXEC).open(abs).map_err(map_io)?;
+    let path_file = ych_platform::fsx::open_path(abs).map_err(map_io)?;
     let meta = path_file.metadata().map_err(map_io)?;
     reject_non_regular(&meta)?;
     let reopened = std::fs::OpenOptions::new()
