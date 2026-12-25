@@ -64,6 +64,8 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 - 让 agent 上手：[使用指南](docs/AGENT.zh-CN.md)，另有[英文版](docs/AGENT.md)。
 - 协议：[spec/spec.md](spec/spec.md)（英文）。设计决定：[docs/adr/](docs/adr/)（英文）。
+- 自己写客户端：[docs/client.md](docs/client.md)（英文，用 `curl` 讲解）和一个很小的
+  [Python 示例](examples/python/ych_core.py)。
 - 部署：[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[Windows](deploy/windows.md)。
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。
 - 设计笔记：[docs/design/](docs/design/)。
