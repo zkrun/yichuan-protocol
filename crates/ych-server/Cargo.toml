@@ -17,10 +17,10 @@ sha2 = "0.11.3"
 tokio = { version = "1.54.2", features = ["full"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 toml = "1.2.3"
-ych-auth = { version = "0.1.0", path = "../ych-auth" }
-ych-platform = { version = "0.1.0", path = "../ych-platform" }
-ych-proto = { version = "0.1.0", path = "../ych-proto" }
-ych-text = { version = "0.1.0", path = "../ych-text" }
+ych-auth = { version = "0.2.0", path = "../ych-auth" }
+ych-platform = { version = "0.2.0", path = "../ych-platform" }
+ych-proto = { version = "0.2.0", path = "../ych-proto" }
+ych-text = { version = "0.2.0", path = "../ych-text" }
 
 [dev-dependencies]
 ych-platform = { path = "../ych-platform", features = ["test-hooks"] }

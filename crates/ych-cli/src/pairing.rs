@@ -135,6 +135,9 @@ pub(super) struct UpOptions {
     /// Name of this host for the agent (default: the hostname)
     #[arg(long, value_name = "NAME")]
     host_name: Option<String>,
+    /// How long the code can be used
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=1440))]
+    minutes: u64,
 }
 
 /// The local address to listen on: `--addr` if it is one of ours.
@@ -206,7 +209,7 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
             addr: Some(addr),
             name: None,
             role: "admin".into(),
-            minutes: 10,
+            minutes: opts.minutes,
             daemon_config: None,
         },
     )
