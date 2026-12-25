@@ -5,6 +5,13 @@
   font-display: swap;
 }
 
+/* 英文页的标题：同一字体的全部 ASCII 和弯引号，外加“驿传” */
+@font-face {
+  font-family: "Yichuan Title EN";
+  src: url("/fonts/yichuan-title-en-1.woff2") format("woff2");
+  font-display: swap;
+}
+
 :root {
   color-scheme: light dark;
   --field: #005c42;
@@ -51,6 +58,16 @@
     --term: #14241d;
   }
 }
+
+/* 英文单词长，标题要小一号，栏宽也不同 */
+:root:lang(en) { --title: "Yichuan Title EN", Georgia, serif; }
+:lang(en) body { line-height: 1.7; }
+@media (min-width: 52.01rem) { :lang(en) .hero { grid-template-columns: 1.45fr 1fr; } }
+:lang(en) h1 { font-size: clamp(2.6rem, 6.4vw, 5.1rem); }
+:lang(en) .brand-zh { font-size: 1.6rem; }
+:lang(en) :is(.roles h3, .road h3, .ways h3) { font-size: 1.85rem; }
+:lang(en) :is(.feats h3, .stamp strong, .limits h3) { font-size: 1.55rem; }
+:lang(en) .versus tbody th { font-size: 1.35rem; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }

@@ -1,12 +1,24 @@
 # 驿传 Yichuan (`ych`)
 
+**English** · [简体中文](README.zh-CN.md) · [Project page](https://yichuan-protocol.pages.dev/en/)
+
 Remote execution for AI agents. A stateless CLI (`ych`) talks HTTPS + JSON to
 a small daemon on the remote host. The daemon owns the jobs and their output,
 so a long task survives a disconnect or a 60–120 s tool-call limit: the agent
 comes back with the job id and keeps waiting.
 
-驿传是给 AI agent 用的远程执行协议：远端主机保管作业、输出和传输进度，命令行工具
-`ych` 用完即走，下次凭作业号接着等。
+驿传 was China's old relay post: riders changed horses at each station and the
+letter kept moving.
+
+```console
+$ ych x demo -- cargo test --workspace
+● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
+$ ych wait demo j7
+● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
+```
+
+Shortened: output and hints are left out. The hints `ych` prints are in Chinese
+for now.
 
 ## What it does
 
@@ -20,6 +32,26 @@ comes back with the job id and keeps waiting.
   prompts and use full-screen programs (Linux hosts).
 - **Two ways to connect.** Pinned Ed25519 keys over TLS 1.3, or bearer tokens
   through Cloudflare Tunnel.
+
+## Compared to SSH and Tailscale
+
+Tailscale connects two machines, SSH opens a shell on one of them, and Yichuan
+keeps the work: jobs, output, exit codes and file changes. They combine well.
+Key mode runs over a tailnet, and `ych enroll` can do the first install over
+SSH.
+
+| | SSH | SSH + tmux | Yichuan |
+|---|---|---|---|
+| Tool call times out | Later output and exit code are lost | Keeps running if you planned for it | Keeps running; wait again by job id |
+| Reply got lost | No way to tell if it ran | Look through the session | Automatic retries return the same job; `ych jobs` lists it |
+| Quoting | Joined into one line, parsed again by the remote shell | One more layer | Arguments as an array, scripts over stdin |
+| Thousands of lines | All of it | Scrape the screen or filter a log | Start, end and lines near errors; search the rest on the host |
+| Secrets in output | Shown | Shown | Recognised ones are redacted |
+| A bad file edit | Your own backup | Your own backup | `ych undo` |
+| Kept in the sandbox | An SSH key | An SSH key | One private key, or nothing if the platform attaches a token |
+
+SSH remains the better choice for logging in yourself, port forwarding, tools
+such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 

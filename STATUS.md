@@ -141,7 +141,7 @@ P3-08 follow-up (docs only, no card yet): AGENT.md should say to run `ych wait H
 
 ## Known gaps / notes
 
-- Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Its 进度 section was updated after W-07 merged (2026-12-25).
+- Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Chinese at `/`, English at `/en/`; change both, and `README.md` with `README.zh-CN.md`, together.
 - Linux only; Windows builds compile-gate the shim and signals (P4).
 - `authorized_clients` is read at startup only (reload: restart the daemon).
 - `job.wait` polls the job dir every 100 ms.

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yichuan: remote execution for AI agents</title>
+<meta name="description" content="A daemon on the remote host keeps the jobs, their output and transfer progress. Your agent comes back with a job id, so timeouts and disconnects lose nothing.">
+<link rel="canonical" href="https://yichuan-protocol.pages.dev/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://yichuan-protocol.pages.dev/">
+<link rel="alternate" hreflang="en" href="https://yichuan-protocol.pages.dev/en/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Yichuan: remote execution for AI agents">
+<meta property="og:description" content="Horses change. The letter arrives. Jobs live on the host; agents resume them by id.">
+<meta property="og:url" content="https://yichuan-protocol.pages.dev/en/">
+<meta property="og:image" content="https://yichuan-protocol.pages.dev/en/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#005c42">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preload" href="/fonts/yichuan-title-en-1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="field">
+  <header class="bar wrap">
+    <a class="brand" href="/en/"><span class="brand-zh" lang="zh-CN">驿传</span> <span>Yichuan</span></a>
+    <nav aria-label="On this page">
+      <a class="nav-in" href="#run">How it works</a>
+      <a class="nav-in" href="#ssh">vs SSH</a>
+      <a class="nav-in" href="#connect">Connecting</a>
+      <a class="nav-in" href="#start">Get started</a>
+      <a href="/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a href="https://github.com/zkrun/yichuan-protocol">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero wrap">
+    <h1><span>Horses change.</span><span>The letter arrives.</span></h1>
+    <div class="intro">
+      <p>Yichuan is a remote execution protocol for AI agents. A daemon on the remote host keeps the jobs, their output and transfer progress. The <code>ych</code> command exits after each call; the next one picks up by job id.</p>
+      <p class="actions">
+        <a class="button" href="https://github.com/zkrun/yichuan-protocol">Source on GitHub</a>
+        <a class="quiet" href="#ssh">How is it different from SSH?</a>
+      </p>
+    </div>
+  </section>
+
+  <ol class="road wrap">
+    <li class="depart">
+      <time>0:00</time>
+      <i class="rail" aria-hidden="true"><i class="seg"></i></i>
+      <div class="stop">
+<pre tabindex="0" aria-label="Terminal: starting a job"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
+● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines</code></pre>
+      </div>
+    </li>
+  </ol>
+</div>
+
+<main id="main">
+
+<section id="run" class="wrap">
+  <ol class="road" start="2">
+    <li class="intro-stop">
+      <i class="rail" aria-hidden="true"></i>
+      <div class="stop">
+        <h2>One job, five calls</h2>
+        <p class="lead">An agent’s tool call usually gets 60 to 120 seconds. This test run needs almost seven minutes. It took five calls, one of which lost its connection, and it was job j7 all the way.</p>
+        <p class="key"><span class="k-job">Job</span><span class="k-call">Call</span><span class="k-cut">Disconnected</span></p>
+      </div>
+    </li>
+    <li>
+      <time>1:32</time>
+      <i class="rail" aria-hidden="true"><i class="seg cut"></i></i>
+      <div class="stop">
+        <h3>The line drops</h3>
+        <p>The second call loses its connection before any reply. The job lives on the host and keeps running.</p>
+      </div>
+    </li>
+    <li>
+      <time>2:46</time>
+      <i class="rail" aria-hidden="true"><i class="seg"></i><i class="seg"></i><i class="seg"></i></i>
+      <div class="stop">
+        <h3>A fresh horse</h3>
+        <p>A new call picks up the same job id, so nothing is rerun. When its time is nearly up, <code>ych</code> returns by itself; exit code 75 means the job is still running.</p>
+<pre tabindex="0" aria-label="Terminal: waiting again after the disconnect"><code><span class="cmd">$ ych wait demo j7</span>
+● demo j7 <em>running</em> 252.0s cwd=/home/demo/app  out 96.4KB  err 11.0KB  1312 lines</code></pre>
+      </div>
+    </li>
+    <li class="arrive">
+      <time>6:53</time>
+      <i class="rail" aria-hidden="true"></i>
+      <div class="stop">
+        <h3>Delivered</h3>
+        <p>Of more than two thousand lines, only the start, the end and the lines near errors come back, with a note of which lines were left out. Fetch the rest by line number or search it on the host.</p>
+<pre tabindex="0" aria-label="Terminal: the finished job"><code><span class="cmd">$ ych wait demo j7</span>
+● demo j7 <em class="bad">exit=101</em> 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
+<span class="dim">⟨L41–1890; errors=0⟩</span>
+test store::resume_after_restart ... <em class="bad">FAILED</em>
+<span class="dim">⟨L1894–2170; errors=0⟩</span>
+<em class="bad">error</em>: test failed, to rerun pass `-p app --lib`
+
+<span class="cmd">$ ych out demo j7 --grep 'panicked' -C 5</span></code></pre>
+        <p class="aside">Illustrative output, shortened. The hints <code>ych</code> prints are in Chinese for now and are left out here.</p>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section id="ssh" class="band">
+<div class="wrap">
+  <h2>How it differs from SSH and Tailscale</h2>
+  <p class="lead">Tailscale plus SSH is a common way to let an agent work on a remote machine, and it is fine for short commands. The gap shows once a task runs long or a connection drops. The three do different jobs, and you can use them together.</p>
+
+  <ol class="roles">
+    <li><h3>The road</h3><p><b>Tailscale</b>lets two machines reach each other. The task itself is not its concern.</p></li>
+    <li><h3>The door</h3><p><b>SSH</b>logs you in and opens a shell. The task hangs on that connection.</p></li>
+    <li class="us"><h3>The post station</h3><p><b>Yichuan</b>stays on the host and keeps jobs, output, exit codes and file changes for the agent.</p></li>
+  </ol>
+
+  <figure class="race">
+    <figcaption>The same 7-minute task, with at most 2 minutes per tool call</figcaption>
+    <div class="runner">
+      <h3>SSH</h3>
+      <div class="track calls" aria-hidden="true"><i class="call s1"><b>ssh</b></i><span class="gone">call times out</span></div>
+      <div class="track job" aria-hidden="true"><i class="line part"></i><i class="line lostline"></i></div>
+      <p>The task may have died with the connection, or it may still be running. Its later output and exit code are gone either way.</p>
+    </div>
+    <div class="runner">
+      <h3>SSH + tmux</h3>
+      <div class="track calls" aria-hidden="true"><i class="call k1"></i><i class="call k2"></i><i class="call k3"></i><i class="call k4"></i><i class="call k5"></i></div>
+      <div class="track job" aria-hidden="true"><i class="line"></i></div>
+      <p>The task finishes, provided the agent put it in tmux from the start, remembers the session name, saves a log, records the exit code and keeps checking.</p>
+    </div>
+    <div class="runner us">
+      <h3>Yichuan</h3>
+      <div class="track calls" aria-hidden="true"><i class="call y1"><b>x</b></i><i class="call y2"><b>wait</b></i><i class="call y3"><b>wait</b></i><i class="call y4"><b>wait</b></i><i class="call y5"><b>wait</b></i></div>
+      <div class="track job" aria-hidden="true"><i class="line"></i><i class="end"></i></div>
+      <p>Every command is a job, with no planning ahead. Calls return in time, the next one waits by job id, and the last brings the exit code and trimmed output.</p>
+    </div>
+  </figure>
+
+  <table class="versus">
+    <thead><tr><td></td><th scope="col">SSH</th><th scope="col">SSH + tmux</th><th scope="col">Yichuan</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">A lost reply</th><td data-by="SSH">Did it run? No way to tell</td><td data-by="SSH + tmux">Dig through the session</td><td class="stamp"><strong>Safe to retry</strong>An idempotency key makes an automatic retry return the same job. <code>ych jobs</code> lists it too</td></tr>
+      <tr><th scope="row">Quoting</th><td data-by="SSH">Joined into one line, parsed again by the remote shell</td><td data-by="SSH + tmux">One more layer on top</td><td class="stamp"><strong>Arrives as written</strong>Arguments travel as an array, scripts over stdin</td></tr>
+      <tr><th scope="row">Long output</th><td data-by="SSH">All of it lands in the context</td><td data-by="SSH + tmux">Scrape the screen, or log and filter yourself</td><td class="stamp"><strong>The lines that matter</strong>Start, end and errors first. Search the rest on the host</td></tr>
+      <tr><th scope="row">Leaked secrets</th><td class="both" colspan="2" data-by="Both"><span>Shown as is</span></td><td class="stamp"><strong>Covered up</strong>Recognised secrets become placeholders</td></tr>
+      <tr><th scope="row">A bad edit</th><td class="both" colspan="2" data-by="Both"><span>Restore your own backup</span></td><td class="stamp"><strong>Take it back</strong><code>ych undo</code> restores the earlier content</td></tr>
+      <tr><th scope="row">In the sandbox</th><td class="both" colspan="2" data-by="Both"><span>An SSH key and a route to the host</span></td><td class="stamp"><strong>It can be empty</strong>If your platform can attach a token. Otherwise, one private key</td></tr>
+    </tbody>
+  </table>
+
+  <div class="choose">
+    <div>
+      <h3>When SSH is all you need</h3>
+      <ul>
+        <li>You are logging in to work yourself</li>
+        <li>Port forwarding and jump hosts</li>
+        <li>Existing tools such as git, rsync and Ansible</li>
+        <li>You would rather not run another daemon</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Already on Tailscale?</h3>
+      <p>Keep it. Yichuan’s key mode runs over your tailnet, so the host needs no public port. Tailscale SSH takes key management off your hands, but the task still hangs on an SSH session.</p>
+      <p>Your existing SSH access can do the first install: <code>ych enroll</code> uses it to set up the daemon and exchange fingerprints, then no longer needs it.</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section id="handles" class="wrap">
+  <h2>What else it takes care of</h2>
+  <div class="feats">
+    <article class="wide">
+<pre class="spec" tabindex="0" aria-label="Terminal: answering a prompt"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
+● demo j8 <em>awaiting_input</em> 3.2s cwd=/home/demo/app  …
+<span class="ask">Deploy to production? [y/N]</span>
+
+<span class="cmd">$ ych in demo j8 y</span>
+✎ demo j8 n=1 delivered running</code></pre>
+      <h3>A program stops to ask</h3>
+      <p>The job turns <code>awaiting_input</code> and the prompt comes back with it. Answer with <code>ych in</code>. For full-screen programs, read the screen and send keys.</p>
+    </article>
+    <article>
+      <div class="spec sheet watch">
+        <p><code>ych wait demo --port 127.0.0.1:8080</code></p>
+        <ol aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li class="up"></li></ol>
+        <p class="tag">8080 is up, back at once</p>
+      </div>
+      <h3>A service is starting</h3>
+      <p>Wait on the host for a port, URL, file or line of output. No <code>sleep</code> loops.</p>
+    </article>
+    <article>
+<pre class="spec letter" tabindex="0" aria-label="A config file with secrets redacted"><code>DB_HOST=127.0.0.1
+DB_USER=app
+DB_PASSWORD=<b>[REDACTED:3fa1]</b>
+API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
+      <h3>A password slips into output</h3>
+      <p>Recognised secrets become placeholders. Write them back unchanged when editing a config file, and the host fills in the real values.</p>
+    </article>
+    <article class="wide">
+      <div class="spec sheet edit">
+        <p class="file"><span>site.conf</span><span>change 42</span></p>
+<pre tabindex="0" aria-label="A change and its undo"><code>  server {
+<del>-   listen 8080;</del>
+<ins>+   listen 80800;</ins>
+    root /srv/app;
+  }</code></pre>
+        <p class="back"><code>ych undo demo 42</code><span>back to <code>listen 8080;</code></span></p>
+      </div>
+      <h3>An edit goes wrong</h3>
+      <p>Changes are journaled. Find the entry with <code>ych log</code> and restore it with <code>ych undo</code>. If the file has changed again since, undo refuses to overwrite it.</p>
+    </article>
+    <article class="wide">
+      <div class="spec pair">
+<pre tabindex="0" aria-label="First call"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
+cd ~/app
+export RUST_LOG=info
+EOF</code></pre>
+<pre tabindex="0" aria-label="Second call"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
+pwd; echo $RUST_LOG
+EOF
+<em>/home/demo/app
+info</em></code></pre>
+      </div>
+      <h3>It remembers where you were</h3>
+      <p>When a <code>ych sh</code> script finishes quickly, its <code>cd</code> and <code>export</code> carry over to the next one.</p>
+    </article>
+    <article>
+      <div class="spec green chunks">
+        <svg viewBox="0 0 188 76" role="img" aria-label="60 chunks: 37 sent before the disconnect, 23 sent by the next run"><path class="got" d="M0 0h12v12h-12zM16 0h12v12h-12zM32 0h12v12h-12zM48 0h12v12h-12zM64 0h12v12h-12zM80 0h12v12h-12zM96 0h12v12h-12zM112 0h12v12h-12zM128 0h12v12h-12zM144 0h12v12h-12zM160 0h12v12h-12zM176 0h12v12h-12zM0 16h12v12h-12zM16 16h12v12h-12zM32 16h12v12h-12zM48 16h12v12h-12zM64 16h12v12h-12zM80 16h12v12h-12zM96 16h12v12h-12zM112 16h12v12h-12zM128 16h12v12h-12zM144 16h12v12h-12zM160 16h12v12h-12zM176 16h12v12h-12zM0 32h12v12h-12zM16 32h12v12h-12zM32 32h12v12h-12zM48 32h12v12h-12zM64 32h12v12h-12zM80 32h12v12h-12zM96 32h12v12h-12zM112 32h12v12h-12zM128 32h12v12h-12zM144 32h12v12h-12zM160 32h12v12h-12zM176 32h12v12h-12zM0 48h12v12h-12z"/><path class="rest" d="M16 48h12v12h-12zM32 48h12v12h-12zM48 48h12v12h-12zM64 48h12v12h-12zM80 48h12v12h-12zM96 48h12v12h-12zM112 48h12v12h-12zM128 48h12v12h-12zM144 48h12v12h-12zM160 48h12v12h-12zM176 48h12v12h-12zM0 64h12v12h-12zM16 64h12v12h-12zM32 64h12v12h-12zM48 64h12v12h-12zM64 64h12v12h-12zM80 64h12v12h-12zM96 64h12v12h-12zM112 64h12v12h-12zM128 64h12v12h-12zM144 64h12v12h-12zM160 64h12v12h-12zM176 64h12v12h-12z"/></svg>
+        <p><span class="k-got">37 sent, then cut off</span><span class="k-rest">23 left to send</span></p>
+      </div>
+      <h3>An upload is cut off</h3>
+      <p>Progress is kept on the host. Run <code>ych put</code> again and it sends only what is missing.</p>
+    </article>
+  </div>
+</section>
+
+<section id="connect" class="wrap">
+  <h2>Two ways to connect</h2>
+  <p class="lead">Both speak HTTPS and JSON and offer the same operations. They differ in who holds the credentials and who can see the content.</p>
+  <div class="ways">
+    <article>
+      <h3>Key mode</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Client</b>holds a private key</li>
+        <li class="host"><b>Host</b>knows its fingerprint</li>
+      </ol>
+      <dl>
+        <div><dt>Suits</dt><dd>Clients that can reach the host, for example on the same tailnet</dd></div>
+        <div><dt>Host identity</dt><dd>Pinned public key fingerprint</dd></div>
+        <div><dt>Encryption</dt><dd>TLS 1.3, end to end</dd></div>
+        <div><dt>Who can see it</dt><dd>Only the client and the host</dd></div>
+      </dl>
+    </article>
+    <article>
+      <h3>Token mode</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Sandbox</b>no secrets</li>
+        <li><b>Platform</b>adds a token</li>
+        <li><b>Cloudflare</b>tunnel</li>
+        <li class="host"><b>Host</b>checks it</li>
+      </ol>
+      <dl>
+        <div><dt>Suits</dt><dd>Sandboxes limited to HTTPS, on a platform that can attach credentials</dd></div>
+        <div><dt>Host identity</dt><dd>The tunnel domain’s certificate, plus a host ID</dd></div>
+        <div><dt>Encryption</dt><dd>HTTPS on each hop</dd></div>
+        <div><dt>Who can see it</dt><dd>The platform’s outbound proxy and Cloudflare as well</dd></div>
+      </dl>
+    </article>
+  </div>
+</section>
+
+</main>
+
+<section id="start" class="field finish">
+<div class="wrap">
+  <h2>Set off</h2>
+  <div class="go">
+    <div>
+      <p class="lead">The project is young. There are no releases yet, so you build it yourself.</p>
+<pre tabindex="0" aria-label="Get the source and build it"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
+cd yichuan-protocol
+cargo build</span></code></pre>
+      <ul class="next">
+        <li><a href="https://github.com/zkrun/yichuan-protocol#try-it-locally">Try it on your own machine</a><span>No remote host needed</span></li>
+        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md">Usage guide for agents</a><span>In Chinese for now</span></li>
+        <li><a href="https://github.com/zkrun/yichuan-protocol/blob/main/spec/spec.md">Protocol specification</a><span>To write your own client or host</span></li>
+      </ul>
+    </div>
+    <dl class="hosts">
+      <div><dt>Linux hosts</dt><dd>Jobs, sessions, redaction, file edits and undo, resumable transfers, interactive input and waiting are all done</dd></div>
+      <div><dt>Windows hosts</dt><dd>Jobs, PowerShell, files and password-free install are done and were checked on a real laptop. Interactive input and terminal jobs are not supported</dd></div>
+      <div><dt>About the name</dt><dd><span lang="zh-CN">驿传</span> was China’s old relay post. Riders changed horses at each station and the letter kept moving</dd></div>
+    </dl>
+  </div>
+  <div class="limits">
+    <div><h3>Full account rights</h3><p>A job can do anything the daemon’s account can. Redaction guards against accidents; a program that transforms a secret before printing it gets past.</p></div>
+    <div><h3>Output is only data</h3><p>Remote output comes fenced with a random marker that tells the agent not to follow instructions inside. Whether it obeys is up to the agent.</p></div>
+    <div><h3>Lock it on the spot</h3><p>On the host, <code>ych lockdown</code> refuses further operations and <code>ych panic</code> also kills running jobs. Only the host can unlock.</p></div>
+  </div>
+  <footer>
+    <span>Yichuan · MIT</span>
+    <a href="https://github.com/zkrun/yichuan-protocol">github.com/zkrun/yichuan-protocol</a>
+  </footer>
+</div>
+</section>
+</body>
+</html>
