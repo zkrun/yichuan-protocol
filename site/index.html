@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-5.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-6.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -29,7 +29,7 @@
       <a class="nav-in" href="#run">怎么跑</a>
       <a class="nav-in" href="#ssh">和 SSH 的区别</a>
       <a class="nav-in" href="#handles">还能做什么</a>
-      <a class="nav-in" href="#start">三步接上</a>
+      <a class="nav-in" href="#start">开始用</a>
       <a href="/en/" hreflang="en" lang="en">English</a>
       <a href="https://github.com/zkrun/yichuan-protocol">GitHub</a>
     </nav>
@@ -40,7 +40,7 @@
     <div class="intro">
       <p>驿传是给 AI agent 用的远程执行协议。任务留在主机上跑，工具调用超时、网络断开都不影响，agent 凭作业号回来接着等。</p>
       <p class="actions">
-        <a class="button" href="#start">三步接上</a>
+        <a class="button" href="#start">交给 agent 来装</a>
         <a class="quiet" href="#ssh">和 SSH 有什么不同</a>
       </p>
     </div>
@@ -229,39 +229,38 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 
 <section id="start" class="field finish">
 <div class="wrap">
-  <h2>三步接上</h2>
-  <p class="lead">项目还在早期，没有正式版本，需要自己编译。下面接的是一台 Linux 主机，用密钥模式。Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
-  <ol class="road steps">
-    <li>
-      <span class="no" aria-hidden="true">1</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>装上 ych</h3><p>需要 Rust 工具链。</p></div>
-<pre tabindex="0" aria-label="安装命令"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
+  <h2>交给 agent 来装</h2>
+  <p class="lead">把 <code>me@server</code> 换成你的主机，然后把这封信发给 agent。项目还没有正式版本，它会从源码编译。</p>
+  <div class="send">
+    <div>
+<pre class="note" tabindex="0" aria-label="发给 agent 的话"><code>帮我把驿传接到主机 me@server，取名 demo。
+按 README 里“接上一台主机”一节安装：
+https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
+装好后用 ych x demo -- uname -a 确认。
+
+以后在 demo 上执行命令都用 ych，先读使用指南：
+https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md
+把这一条记进你的说明文件。</code></pre>
+      <p class="tip">点一下就能全选。</p>
+    </div>
+    <div class="ready">
+      <h3>先准备好</h3>
+      <ul>
+        <li>一台 Linux 主机，<code>ssh me@server</code> 能直接登录，不用输密码</li>
+        <li>主机上的 <code>sudo</code> 不用输密码</li>
+        <li>agent 所在的机器能连上主机的 7022 端口</li>
+      </ul>
+      <p>Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
+    </div>
+  </div>
+  <div class="byhand">
+    <h3>想自己动手</h3>
+<pre tabindex="0" aria-label="手动安装的命令"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
 cd yichuan-protocol
-cargo install --locked --path crates/ych-cli</span></code></pre>
-      </div>
-    </li>
-    <li>
-      <span class="no" aria-hidden="true">2</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>接上主机</h3><p>在 agent 的工作目录里运行。它借一次 SSH 装好守护进程，互相登记指纹。主机要能用密钥登录、免密 <code>sudo</code>，并放行 7022 端口。本机不是 Linux，就用 <code>--binary</code> 指定 Linux 版的 ych。私钥存在 <code>.ych/</code>，不要提交到 git。</p></div>
-<pre tabindex="0" aria-label="接入主机的命令"><code><span class="cmd">ych enroll demo --via-ssh me@server
-ych x demo -- uname -a</span></code></pre>
-      </div>
-    </li>
-    <li class="arrive">
-      <span class="no" aria-hidden="true">3</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>交给 agent</h3><p>把这段话放进 agent 的说明文件，例如 AGENTS.md 或 CLAUDE.md。</p></div>
-<pre class="letter" tabindex="0" aria-label="写给 agent 的说明"><code>用 ych 在远程主机 demo 上执行命令。
-先读使用指南，照着做：
-<a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md">https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.zh-CN.md</a></code></pre>
-      </div>
-    </li>
-  </ol>
+cargo install --locked --path crates/ych-cli
+cd ~/my-project
+ych enroll demo --via-ssh me@server</span></code></pre>
+  </div>
   <div class="limits">
     <div><h3>权限不会变小</h3><p>作业拥有守护进程账号的全部权限。脱敏只防无意泄露，防不住有心绕过的程序。</p></div>
     <div><h3>输出只当数据</h3><p>远端输出带随机码标记，提醒 agent 别执行里面的指令。最终是否照做，取决于 agent。</p></div>

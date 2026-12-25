@@ -1,7 +1,7 @@
-/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.ways h3、.feats h3、.road h3、.road time、.limits h3、.versus 里的 th 和 strong、 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
+/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.ways h3、.feats h3、.road h3、.road time、.limits h3、.ready h3、.byhand h3、.versus 里的 th 和 strong、 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
 @font-face {
   font-family: "Yichuan Title";
-  src: url("/fonts/yichuan-title-5.woff2") format("woff2");
+  src: url("/fonts/yichuan-title-6.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -66,7 +66,7 @@
 :lang(en) h1 { font-size: clamp(2.6rem, 6.4vw, 5.1rem); }
 :lang(en) .brand-zh { font-size: 1.6rem; }
 :lang(en) :is(.road h3, .ways h3) { font-size: 1.85rem; }
-:lang(en) :is(.feats h3, .stamp strong, .limits h3) { font-size: 1.55rem; }
+:lang(en) :is(.feats h3, .stamp strong, .limits h3, .ready h3, .byhand h3) { font-size: 1.55rem; }
 :lang(en) .versus tbody th { font-size: 1.35rem; }
 
 * { box-sizing: border-box; }
@@ -268,23 +268,26 @@ tbody td { width: 42%; }
 .finish a { color: var(--letter); }
 .finish .lead { margin-bottom: 1.25rem; color: var(--on-field-soft); }
 .finish pre { background: #06281d; }
-/* 三步：沿用驿路，最后一站是写给 agent 的信 */
-.steps { padding: 0; margin-top: clamp(2.5rem, 6vw, 4rem); }
-.steps .no { font: 400 3.4rem/.8 var(--title); color: var(--letter); }
-.steps .stop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 1.1rem clamp(1.5rem, 4vw, 3rem); align-items: start; }
-.steps .rail { padding: 0; }
-.steps .rail::before { background: var(--letter); }
-.steps .rail::after { content: ""; position: absolute; z-index: 1; left: -8px; top: .6rem; width: 16px; height: 16px; border: 3px solid var(--letter); border-radius: 50%; background: var(--field); }
-.steps li:first-child .rail::before { top: 1rem; }
-.steps .arrive .rail::before { height: .4rem; }
-.steps .arrive .rail::after { top: .3rem; border-radius: 0; border-color: var(--letter); background: radial-gradient(circle, var(--letter) 5px, transparent 5.5px); }
-.steps .stop p { margin: 0; color: var(--on-field-soft); }
-.steps .stop p code { color: var(--on-field); }
-.steps pre { margin: .3rem 0 0; }
-.steps pre.letter { font-size: .95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.steps .letter a { color: inherit; }
+/* 写给 agent 的信：一张大邮票，点一下全选 */
+.send { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2.5rem clamp(2rem, 5vw, 4rem); align-items: start; margin-top: clamp(2rem, 5vw, 3rem); }
+.finish .note {
+  --hole: var(--field) 5.5px, transparent 6px;
+  padding: 2.1rem 2.25rem; border-radius: 0; color: #1c2a12; font-size: 1rem; line-height: 1.85;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: copy;
+  background:
+    radial-gradient(circle at 0 50%, var(--hole)) 0 0 / 6px 20px no-repeat round,
+    radial-gradient(circle at 100% 50%, var(--hole)) 100% 0 / 6px 20px no-repeat round,
+    radial-gradient(circle at 50% 0, var(--hole)) 0 0 / 20px 6px round no-repeat,
+    radial-gradient(circle at 50% 100%, var(--hole)) 0 100% / 20px 6px round no-repeat,
+    var(--letter);
+}
+.finish .tip { margin: .75rem 0 0; font-size: .9rem; color: var(--on-field-soft); }
+.ready h3, .byhand h3, .limits h3 { margin: 0 0 .4rem; font: 400 1.75rem/1.3 var(--title); }
+.ready ul { list-style: none; margin: .6rem 0 0; padding: 0; }
+.ready li { padding-block: .8rem; border-top: 1px solid var(--field-rule); }
+.ready p { margin: 0; padding-top: .8rem; border-top: 1px solid var(--field-rule); color: var(--on-field-soft); }
+.byhand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); gap: 1rem 2rem; margin-top: clamp(2.5rem, 6vw, 4rem); }
 .limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3rem); margin-top: clamp(3rem, 7vw, 5rem); padding-top: 2.25rem; border-top: 1px solid var(--field-rule); }
-.limits h3 { margin: 0 0 .4rem; font: 400 1.75rem/1.3 var(--title); }
 .limits p { margin: 0; color: var(--on-field-soft); }
 .limits code { color: var(--on-field); }
 
@@ -294,13 +297,14 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
 
 @media (max-width: 52rem) {
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .ways, .limits, .runner, .steps .stop { grid-template-columns: minmax(0, 1fr); }
+  .ways, .limits, .runner, .send, .byhand { grid-template-columns: minmax(0, 1fr); }
   .runner h3 { grid-row: auto; }
   .runner > :not(h3) { grid-column: 1; }
   .feats { grid-template-columns: minmax(0, 1fr); row-gap: 2.75rem; }
   .feats article, .feats .wide { grid-column: 1 / -1; }
   .spec { min-height: 0; }
   .watch { gap: 1.75rem; }
+  .finish .note { padding: 1.6rem 1.35rem; font-size: .9rem; }
   /* 对比表改成一项一张邮票，免得“驿传”一列滑出屏幕 */
   .versus, .versus tbody, .versus tr, .versus tbody th, .versus tbody td { display: block; width: auto; }
   .versus thead { display: none; }
@@ -322,7 +326,6 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   .rail::before { width: 5px; }
   .seg { margin-left: 9px; width: 8px; }
   .stop { grid-column: 2; }
-  .steps .no { grid-column: 2; grid-row: 1; margin-bottom: .9rem; }
   .road h3 { font-size: 1.8rem; }
   .arrive .rail::after { left: -8px; width: 21px; height: 21px; }
   h1 { font-size: clamp(2.6rem, 16.5vw, 4.4rem); }

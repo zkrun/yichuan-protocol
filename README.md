@@ -80,20 +80,40 @@ host.
 
 ## Connect a host
 
-For a Linux host you can reach over SSH, with key login, passwordless `sudo` and
-port 7022 open to the client. Run `ych enroll` in the agent's working directory:
+Written so that you can hand it to your agent. Before you start:
 
-```sh
-cargo install --locked --path crates/ych-cli
-ych enroll demo --via-ssh me@server
-ych x demo -- uname -a
-```
+- The host runs Linux with systemd, and `ssh me@server` logs in with a key and
+  without any question. Connect once by hand first if the host key is new.
+- `sudo` on the host needs no password.
+- The client can reach port 7022 on the host.
 
-`enroll` sends its own executable to the host and installs it as a systemd
-service. If the client is not Linux, or the CPU differs, build `ych` for the host
-and pass it with `--binary`. The host entry and your private key are written to
-`.ych/`: keep that directory out of git. Then point your agent at
-[docs/AGENT.md](docs/AGENT.md).
+1. Install `ych` on the client. It needs the Rust toolchain. The first build
+   takes a while: run it in the background if your tool calls have a time limit.
+
+   ```sh
+   git clone https://github.com/zkrun/yichuan-protocol.git
+   cd yichuan-protocol
+   cargo install --locked --path crates/ych-cli
+   ```
+
+2. In the directory the agent works in, connect the host and check it:
+
+   ```sh
+   ych enroll demo --via-ssh me@server
+   ych x demo -- uname -a
+   ```
+
+   `enroll` sends its own executable to the host and installs it as a systemd
+   service. If the client is not Linux, or the CPU differs, build `ych` for the
+   host and pass it with `--binary`.
+
+3. Keep `.ych/` out of git: it holds the host entry and your private key. `ych`
+   looks for it in the current directory; set `YCH_CONFIG` to the full path of
+   `.ych/config.toml` to use it from elsewhere.
+
+4. Have the agent read [docs/AGENT.md](docs/AGENT.md) and note in its own
+   instructions file (such as `AGENTS.md` or `CLAUDE.md`) that commands on this
+   host go through `ych`.
 
 Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
 only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).

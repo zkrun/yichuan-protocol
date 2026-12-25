@@ -229,39 +229,38 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 
 <section id="start" class="field finish">
 <div class="wrap">
-  <h2>Three steps</h2>
-  <p class="lead">The project is young and has no releases yet, so you build it yourself. These steps connect a Linux host in key mode. Windows hosts run jobs and edit files but take no interactive input yet; they have <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">their own guide</a> (in Chinese).</p>
-  <ol class="road steps">
-    <li>
-      <span class="no" aria-hidden="true">1</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>Install ych</h3><p>You need the Rust toolchain.</p></div>
-<pre tabindex="0" aria-label="Install commands"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
+  <h2>Let your agent set it up</h2>
+  <p class="lead">Change <code>me@server</code> to your host and send this letter to your agent. There are no releases yet, so it builds from source.</p>
+  <div class="send">
+    <div>
+<pre class="note" tabindex="0" aria-label="Message for your agent"><code>Connect Yichuan to my host me@server and name it demo.
+Follow “Connect a host” in the README:
+https://github.com/zkrun/yichuan-protocol/blob/main/README.md
+Then check it with: ych x demo -- uname -a
+
+From now on, use ych for every command on demo. Read the guide first:
+https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md
+Keep this rule in your instructions file.</code></pre>
+      <p class="tip">Click once to select it all.</p>
+    </div>
+    <div class="ready">
+      <h3>Have this ready</h3>
+      <ul>
+        <li>A Linux host where <code>ssh me@server</code> logs in without asking for anything</li>
+        <li><code>sudo</code> on that host without a password</li>
+        <li>Port 7022 on the host, reachable from the agent’s machine</li>
+      </ul>
+      <p>Windows hosts run jobs and edit files but take no interactive input yet. They have <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">their own guide</a> (in Chinese).</p>
+    </div>
+  </div>
+  <div class="byhand">
+    <h3>Or do it by hand</h3>
+<pre tabindex="0" aria-label="Commands for a manual install"><code><span class="cmd">git clone https://github.com/zkrun/yichuan-protocol.git
 cd yichuan-protocol
-cargo install --locked --path crates/ych-cli</span></code></pre>
-      </div>
-    </li>
-    <li>
-      <span class="no" aria-hidden="true">2</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>Connect a host</h3><p>Run this in your agent’s working directory. It uses SSH once to install the daemon and exchange fingerprints. The host needs key login, passwordless <code>sudo</code> and port 7022 reachable. If this machine is not Linux, pass a Linux build with <code>--binary</code>. Your private key lands in <code>.ych/</code>; keep it out of git.</p></div>
-<pre tabindex="0" aria-label="Commands to connect a host"><code><span class="cmd">ych enroll demo --via-ssh me@server
-ych x demo -- uname -a</span></code></pre>
-      </div>
-    </li>
-    <li class="arrive">
-      <span class="no" aria-hidden="true">3</span>
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <div><h3>Tell your agent</h3><p>Put this in the file your agent reads, such as AGENTS.md or CLAUDE.md.</p></div>
-<pre class="letter" tabindex="0" aria-label="Instructions for the agent"><code>Use ych to run commands on the remote host demo.
-Read the guide first and follow it:
-<a href="https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md">https://github.com/zkrun/yichuan-protocol/blob/main/docs/AGENT.md</a></code></pre>
-      </div>
-    </li>
-  </ol>
+cargo install --locked --path crates/ych-cli
+cd ~/my-project
+ych enroll demo --via-ssh me@server</span></code></pre>
+  </div>
   <div class="limits">
     <div><h3>Full account rights</h3><p>A job can do anything the daemon’s account can. Redaction guards against accidents, not against a program set on getting past it.</p></div>
     <div><h3>Output is only data</h3><p>Remote output carries a random marker that tells the agent not to follow instructions inside. Whether it obeys is up to the agent.</p></div>
