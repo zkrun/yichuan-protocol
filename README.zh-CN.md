@@ -9,7 +9,7 @@
 ```console
 $ ych x demo -- cargo test --workspace
 ● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ 仍在运行，继续等待: ych wait demo j7
+→ still running, keep waiting: ych wait demo j7
 $ ych wait demo j7
 ● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
 ```
@@ -62,7 +62,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 文档
 
-- 让 agent 上手：[使用指南](docs/AGENT.md)。
+- 让 agent 上手：[使用指南](docs/AGENT.zh-CN.md)，另有[英文版](docs/AGENT.md)。
 - 协议：[spec/spec.md](spec/spec.md)（英文）。设计决定：[docs/adr/](docs/adr/)（英文）。
 - 部署：[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[Windows](deploy/windows.md)。
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。

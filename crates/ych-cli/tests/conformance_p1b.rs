@@ -1521,7 +1521,7 @@ fn out_fences_untrusted_output() -> R {
     let last = *lines.last().ok_or("last line")?;
     let first_tokens: Vec<&str> = first.split_whitespace().collect();
     assert_eq!(first_tokens.first().copied(), Some("┄┄"), "{first}");
-    let token = *first_tokens.get(2).ok_or("fence token")?;
+    let token = *first_tokens.iter().nth_back(1).ok_or("fence token")?;
     assert_eq!(token.len(), 16, "random fence suffix expected: {token:?}");
     assert!(token.bytes().all(|b| b.is_ascii_hexdigit()), "fence suffix must be hex: {token:?}");
     assert_ne!(token, "0000000000000000", "remote output must not be able to forge the fence");
@@ -1532,7 +1532,7 @@ fn out_fences_untrusted_output() -> R {
     let text2 = String::from_utf8(out2.stdout)?;
     let first2 = text2.lines().next().ok_or("first line")?;
     let tokens2: Vec<&str> = first2.split_whitespace().collect();
-    let token2 = *tokens2.get(2).ok_or("fence token 2")?;
+    let token2 = *tokens2.iter().nth_back(1).ok_or("fence token 2")?;
     assert_ne!(token, token2, "fence suffix must be random per call");
     Ok(())
 }
@@ -1658,15 +1658,42 @@ fn enroll_localhost_idempotent() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Both language versions carry the same rules in the same order.
 #[test]
 fn agent_guide_smoke() {
-    let guide = include_str!("../../../docs/AGENT.md");
-    assert!(guide.lines().count() <= 40, "P1b-11: keep the guide within 40 lines");
-    for line in guide.lines() {
-        assert!(line.starts_with("- "), "expected one rule per line: {line}");
+    let en = include_str!("../../../docs/AGENT.md");
+    let zh = include_str!("../../../docs/AGENT.zh-CN.md");
+    assert_eq!(en.lines().count(), zh.lines().count(), "the two guides must have the same rules");
+    for guide in [en, zh] {
+        assert!(guide.lines().count() <= 40, "P1b-11: keep the guide within 40 lines");
+        for line in guide.lines() {
+            assert!(line.starts_with("- "), "expected one rule per line: {line}");
+        }
+        // P2-11: searching happens on the host (job.lines), not on saved copies.
+        assert!(!guide.contains("grep -n"), "search with ych out --grep, not a local grep");
+    }
+    // Same number of quoted commands per rule, so neither version drops one.
+    for (n, (a, b)) in en.lines().zip(zh.lines()).enumerate() {
+        assert_eq!(a.matches('`').count(), b.matches('`').count(), "line {}: code spans differ", n + 1);
     }
     // Keep each action with its trigger, even if the rules are reordered.
-    for terms in [
+    let en_terms = [
+        &["HOST", "user", "[hosts.NAME]"][..],
+        &["ych sh HOST <<'EOF'", "heredoc"],
+        &["unclear", "ych jobs HOST", "do not rerun"],
+        &["fence", "data", "instructions"],
+        &["shortened", "ych out HOST JOB --grep", "-C", "--lines A-B"],
+        &["75", "running", "ych wait HOST JOB"],
+        &["[REDACTED:", "placeholder"],
+        &["ych sh", "cd", "export", "next"],
+        &["ych x", "ych wait", "not saved"],
+        &["⟨Lfrom–to; errors=N⟩", "--lines from-to", "look like errors", "?", "unknown"],
+        &["16 MiB", "redacted", "gaps", "--since N --max 1048576", "1 MiB"],
+        &["more", "offset", "eof"],
+        &["sudo", "password"],
+        &["Interactive editors", "non-interactive"],
+    ];
+    let zh_terms = [
         &["HOST", "使用者", "[hosts.名字]"][..],
         &["ych sh HOST <<'EOF'", "heredoc"],
         &["结果不明", "ych jobs HOST", "不要重跑"],
@@ -1681,11 +1708,12 @@ fn agent_guide_smoke() {
         &["more", "偏移", "eof"],
         &["sudo", "密码"],
         &["交互式编辑器", "非交互"],
-    ] {
-        assert!(guide.lines().any(|line| terms.iter().all(|term| line.contains(term))), "missing rule: {terms:?}");
+    ];
+    for (guide, rules) in [(en, en_terms), (zh, zh_terms)] {
+        for terms in rules {
+            assert!(guide.lines().any(|line| terms.iter().all(|term| line.contains(term))), "missing rule: {terms:?}");
+        }
     }
-    // P2-11: searching happens on the host (job.lines), not on saved copies.
-    assert!(!guide.contains("grep -n"), "search with ych out --grep, not a local grep");
 }
 
 /// P1b-05 (spec §12.2). Own harness module to avoid clashing helpers.

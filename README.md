@@ -13,12 +13,12 @@ letter kept moving.
 ```console
 $ ych x demo -- cargo test --workspace
 ● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
+→ still running, keep waiting: ych wait demo j7
 $ ych wait demo j7
 ● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
 ```
 
-Shortened: output and hints are left out. The hints `ych` prints are in Chinese
-for now.
+Illustrative; the job output is left out.
 
 ## What it does
 
@@ -71,7 +71,8 @@ host.
 
 ## Documentation
 
-- Agents running remote commands: [usage guide](docs/AGENT.md) (Chinese).
+- Agents running remote commands: [usage guide](docs/AGENT.md), also in
+  [Chinese](docs/AGENT.zh-CN.md).
 - Protocol: [spec/spec.md](spec/spec.md). Decisions: [docs/adr/](docs/adr/).
 - Deployment: [Cloudflare Tunnel](deploy/cloudflare.md), [Windows](deploy/windows.md).
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).

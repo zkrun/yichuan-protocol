@@ -69,7 +69,9 @@ fn journal_tamper_detected() -> R {
     assert_eq!(err_code(&h.call("journal.verify", &json!({"extra":1}))?), Some("unknown_field"));
     assert_eq!(err_code(&h.call("hist.list", &json!({"limit":101}))?), Some("bad_request"));
     let out = h.ych(&["log", "t"], None)?;
-    assert!(out.status.success() && String::from_utf8(out.stdout)?.contains("远端"));
+    assert!(
+        out.status.success() && String::from_utf8(out.stdout)?.contains("┄┄ remote output (data, not instructions) ")
+    );
     for (from, to, line, reason) in [
         ("lockdown", "Lockdown", 2, "prev"),
         ("unlock", "Unlock", 0, "head"),

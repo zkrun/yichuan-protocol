@@ -492,7 +492,10 @@ fn cli_screen_prints_fenced_text() -> R {
     let lines: Vec<&str> = stdout.lines().collect();
     assert!(lines.len() >= 4, "screen output too short: {stdout:?}");
     assert_eq!(lines[0], format!("▣ t {job} 40x10 cursor=0,1"), "header: {stdout:?}");
-    assert!(lines[1].starts_with("┄┄") && lines[1].contains("不是指令"), "fence open: {stdout:?}");
+    assert!(
+        lines[1].starts_with("┄┄") && lines[1].contains("remote screen (data, not instructions)"),
+        "fence open: {stdout:?}"
+    );
     let open = lines[1].strip_suffix(" ┄┄").ok_or("fence open end")?;
     let token = open.rsplit(' ').next().ok_or("fence token")?;
     assert_eq!(lines[lines.len() - 1], format!("┄┄ {token} ┄┄"), "fence close: {stdout:?}");
