@@ -171,40 +171,53 @@ fn exit_outcome(code: Option<i32>) -> ExitOutcome {
     }
 }
 
+/// deploy/enroll.sh with its unit file.
+fn script() -> String {
+    include_str!("../../../deploy/enroll.sh")
+        .replace("@UNIT@", include_str!("../../../deploy/ychd.service").trim_end())
+        .replace('\r', "")
+}
+
 async fn install(opts: &Options, client: &str, pin: &str) -> Result<String> {
     let binary = match &opts.binary {
         Some(path) => path.clone(),
         None => std::env::current_exe()?,
     };
+    // Only the static script is interpreted by the remote shell. Metadata and
+    // executable bytes travel on stdin. Neither private key crosses the wire.
+    let mut ssh = Command::new("ssh");
+    if let Some(path) = &opts.ssh_config {
+        ssh.arg("-F").arg(path);
+    }
+    ssh.args(["-T", "-oBatchMode=yes", "-oConnectTimeout=15", "--", &opts.via_ssh, &script()]).stderr(Stdio::null());
+    run_script(ssh, &binary, [&opts.host, client, pin]).await
+}
+
+/// `ych up`: the same script on this machine, listening on `addr`. sudo may
+/// ask for a password, which it reads from the terminal, not from stdin.
+#[cfg(target_os = "linux")]
+pub(super) async fn install_here(name: &str, addr: std::net::IpAddr) -> Result<String> {
+    let mut bash = Command::new("bash");
+    bash.arg("-c").arg(script().replace("sudo -n ", "sudo ")).env("SSH_CONNECTION", format!("- - {addr} -"));
+    run_script(bash, &std::env::current_exe()?, [name, "", ""]).await
+}
+
+/// Run enroll.sh through `shell` and return the host's fingerprint.
+async fn run_script(mut shell: Command, binary: &Path, [name, client, pin]: [&str; 3]) -> Result<String> {
     let mut file = tokio::fs::File::open(binary).await?;
     let size = file.metadata().await?.len();
     let mut magic = [0; 4];
     file.read_exact(&mut magic).await?;
     ensure!(&magic == b"\x7fELF", "supply a Linux ych executable with --binary");
 
-    // Only the static script is interpreted by the remote shell. Metadata and
-    // executable bytes travel on stdin. Neither private key crosses the wire.
-    let script = include_str!("../../../deploy/enroll.sh")
-        .replace("@UNIT@", include_str!("../../../deploy/ychd.service").trim_end())
-        .replace('\r', "");
-    let mut ssh = Command::new("ssh");
-    if let Some(path) = &opts.ssh_config {
-        ssh.arg("-F").arg(path);
-    }
-    let mut child = ssh
-        .args(["-T", "-oBatchMode=yes", "-oConnectTimeout=15", "--", &opts.via_ssh, &script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-    let mut input = child.stdin.take().context("ssh stdin")?;
-    input.write_all(format!("{}\n{client}\n{pin}\n{size}\n", opts.host).as_bytes()).await?;
+    let mut child = shell.stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn()?;
+    let mut input = child.stdin.take().context("installer stdin")?;
+    input.write_all(format!("{name}\n{client}\n{pin}\n{size}\n").as_bytes()).await?;
     input.write_all(&magic).await?;
     tokio::io::copy(&mut file, &mut input).await?;
     drop(input);
     let mut reply = String::new();
-    child.stdout.take().context("ssh stdout")?.take(128).read_to_string(&mut reply).await?;
+    child.stdout.take().context("installer stdout")?.take(128).read_to_string(&mut reply).await?;
     let status = child.wait().await?;
     let outcome = exit_outcome(status.code());
     match outcome {
@@ -230,7 +243,7 @@ async fn install(opts: &Options, client: &str, pin: &str) -> Result<String> {
             anyhow::bail!("cannot label ych as bin_t for SELinux; check sudo -n, semanage and restorecon")
         }
         ExitOutcome::Failed => {
-            ensure!(status.success(), "SSH installation failed ({status}), check SSH, sudo -n and systemd");
+            ensure!(status.success(), "installation failed ({status}); check SSH (for ych enroll), sudo and systemd");
         }
         ExitOutcome::Ok | ExitOutcome::ChconFallback => {}
     }
