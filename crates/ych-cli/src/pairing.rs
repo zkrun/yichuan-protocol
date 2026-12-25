@@ -104,7 +104,7 @@ impl Code {
 /// The key listener's address as the agent reaches it.
 fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String> {
     let listeners: Vec<_> = cfg.listen.iter().filter(|l| l.auth == AuthMode::Key).map(|l| l.addr).collect();
-    if let Some(ip) = addr.and_then(|a| a.parse().ok())
+    if let Some(ip) = addr.and_then(|a| a.parse::<std::net::IpAddr>().ok())
         && let Some(own) = listeners.iter().find(|l| l.ip() == ip)
     {
         return Ok(format!("https://{own}"));
@@ -151,7 +151,8 @@ fn listen_ip(addr: Option<&str>) -> Result<std::net::IpAddr> {
         std::process::Command::new("tailscale").args(["ip", "-4"]).stderr(std::process::Stdio::null()).output();
     if let Ok(out) = tailscale
         && out.status.success()
-        && let Some(ip) = String::from_utf8_lossy(&out.stdout).lines().next().and_then(|l| l.trim().parse().ok())
+        && let Some(ip) =
+            String::from_utf8_lossy(&out.stdout).lines().next().and_then(|l| l.trim().parse::<IpAddr>().ok())
     {
         return Ok(ip);
     }
