@@ -26,8 +26,22 @@ const RESERVE: Duration = Duration::from_secs(5);
 /// The client caches `hello` for one day (design §2.6).
 pub const HELLO_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const HELLO_CACHE_TTL_MS: u64 = 24 * 60 * 60 * 1000;
-/// Directory (relative to the working directory) holding cached responses.
-const CACHE_DIR: &str = ".ych/cache";
+static STATE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Keep cached responses and pending records in `dir` instead of `./.ych`.
+/// Called at most once, before the first request.
+pub fn set_state_dir(dir: PathBuf) {
+    let _ = STATE_DIR.set(dir);
+}
+
+fn state_dir() -> &'static Path {
+    STATE_DIR.get().map_or(Path::new(".ych"), PathBuf::as_path)
+}
+
+/// Directory holding cached responses.
+fn cache_dir() -> PathBuf {
+    state_dir().join("cache")
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -342,25 +356,25 @@ impl Client {
         })
     }
 
-    /// Path of the hello cache file for this host under `.ych/cache/`.
+    /// Path of the hello cache file for this host.
     pub fn hello_cache_path(&self) -> PathBuf {
-        hello_cache_path(Path::new(CACHE_DIR), &self.host)
+        hello_cache_path(&cache_dir(), &self.host)
     }
 
     /// Age of a fresh cached `hello` for this host, if one exists.
     pub fn cached_hello_age(&self) -> Option<Duration> {
-        read_hello_cache(Path::new(CACHE_DIR), &self.host, &self.base).map(|(_, age)| age)
+        read_hello_cache(&cache_dir(), &self.host, &self.base).map(|(_, age)| age)
     }
 
-    /// Store a fresh `hello` result in the working-directory cache.
+    /// Store a fresh `hello` result in the cache.
     pub fn save_hello(&self, hello: &HelloResult) -> std::io::Result<PathBuf> {
-        write_hello_cache(Path::new(CACHE_DIR), &self.host, &self.base, hello)
+        write_hello_cache(&cache_dir(), &self.host, &self.base, hello)
     }
 
     /// Return the cached `hello` if it is younger than one day, otherwise
     /// fetch it from the server and cache it (design §2.6).
     pub async fn hello(&self) -> Result<HelloResult, CallError> {
-        if let Some((hello, _)) = read_hello_cache(Path::new(CACHE_DIR), &self.host, &self.base) {
+        if let Some((hello, _)) = read_hello_cache(&cache_dir(), &self.host, &self.base) {
             return Ok(hello);
         }
         let hello: HelloResult = self.call("hello", &serde_json::json!({})).await?;
@@ -369,7 +383,7 @@ impl Client {
     }
 
     fn clear_hello_cache(&self) {
-        clear_hello_cache(Path::new(CACHE_DIR), &self.host);
+        clear_hello_cache(&cache_dir(), &self.host);
     }
 
     /// Time left before the reserve.
@@ -428,7 +442,7 @@ impl Client {
                 } else {
                     None
                 };
-                if let Err(e) = pending::record(Path::new(pending::DIR), &self.host, op, key, wire, job.as_deref()) {
+                if let Err(e) = pending::record(&pending::dir(), &self.host, op, key, wire, job.as_deref()) {
                     eprintln!("ych: warning: cannot record pending request: {e}");
                 }
             }
@@ -455,7 +469,7 @@ impl Client {
                         && !unsettled
                         && let Some(key) = &idem
                     {
-                        pending::clear(Path::new(pending::DIR), key);
+                        pending::clear(&pending::dir(), key);
                     }
                     decoded
                 }
@@ -625,7 +639,7 @@ fn now_ms() -> u64 {
 }
 
 /// Host names are opaque config keys; encode anything outside `[A-Za-z0-9._-]`
-/// so the key can never escape `.ych/cache/`.
+/// so the key can never escape the cache directory.
 fn cache_file_name(host: &str) -> String {
     let mut out = String::new();
     for b in host.bytes() {

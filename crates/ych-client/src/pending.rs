@@ -12,8 +12,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Directory (relative to the working directory) holding pending records.
-pub const DIR: &str = ".ych/pending";
+/// Directory holding pending records: `./.ych/pending`, or `pending` next to
+/// the user's client config.
+pub fn dir() -> PathBuf {
+    crate::state_dir().join("pending")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

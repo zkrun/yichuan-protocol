@@ -16,7 +16,7 @@ use ych_proto::fs::{DEFAULT_RANGE_BYTES, FsHashArgs, FsHashResult, FsReadBytesAr
 use ych_proto::xfer::{PutBeginArgs, PutBeginResult, PutChunkResult, PutCommitArgs, PutCommitResult};
 use ych_proto::{ErrorBody, ErrorCode};
 
-use crate::{CACHE_DIR, CallError, Client, RESERVE, decode, is_pin_failure};
+use crate::{CallError, Client, RESERVE, cache_dir, decode, is_pin_failure};
 
 /// Concurrent chunks in flight (spec §16.1, design §3.9).
 const MAX_INFLIGHT: usize = 8;
@@ -612,7 +612,7 @@ fn mtime_ns(meta: &std::fs::Metadata) -> u128 {
 }
 
 fn cached_file_sha256(local: &Path) -> Result<String> {
-    cached_file_sha256_in(Path::new(CACHE_DIR), local)
+    cached_file_sha256_in(&cache_dir(), local)
 }
 
 fn cached_file_sha256_in(cache_dir: &Path, local: &Path) -> Result<String> {

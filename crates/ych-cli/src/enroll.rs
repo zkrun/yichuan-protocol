@@ -23,6 +23,9 @@ pub(super) struct Options {
     /// Linux ych executable for the target architecture (default: current executable)
     #[arg(long)]
     binary: Option<PathBuf>,
+    /// Keep the host in ./.ych of this directory instead of the user's config
+    #[arg(long)]
+    here: bool,
 }
 
 /// What enroll.sh does with an existing `daemon.toml` (card P2-20).
@@ -292,10 +295,10 @@ pub(super) async fn run(cli: &super::Cli, opts: &Options) -> Result<u8> {
         "invalid host name"
     );
     let url = endpoint(&opts.via_ssh)?;
-    let cfg_path = cli.client_config();
-    let path = cfg_path.as_deref().unwrap_or(Path::new(".ych/config.toml"));
-    let dir = path.parent().context("missing config directory")?;
-    fs::create_dir_all(dir)?;
+    let cfg_path = cli.config_to_extend(opts.here)?;
+    let path = cfg_path.as_path();
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    super::create_config_dir(dir)?;
     let lock = File::options().create(true).truncate(false).write(true).open(dir.join(".enroll.lock"))?;
     lock.try_lock().context("another enrollment is in progress")?;
     let (id, pin, mut text) = if path.try_exists()? {
