@@ -229,10 +229,8 @@ pub(super) fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
         None => (key_url(&cfg, opts.addr.as_deref())?, Identity::load(&cfg.cert, &cfg.key)?.fingerprint()?),
     };
     check_url(&url)?;
-    // Refuses another account on Windows (spec §12.3 "Accounts").
-    let Some(_) = super::local_state_dir(cli, opts.daemon_config.as_deref(), "pair")? else {
-        return Ok(1);
-    };
+    // On Windows the state directory itself refuses other accounts (spec
+    // §12.3 "Private files and secrets").
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::MetadataExt;
