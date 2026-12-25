@@ -1,7 +1,7 @@
-/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.roles h3、.ways h3 和 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
+/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.roles h3、.ways h3、.feats h3、.versus 里的 th 和 strong、 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
 @font-face {
   font-family: "Yichuan Title";
-  src: url("/fonts/yichuan-title-2.woff2") format("woff2");
+  src: url("/fonts/yichuan-title-3.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -17,6 +17,8 @@
   --soft: #4d6158;
   --rule: #cfdad3;
   --band: #e8f0ea;
+  --card: #fff;
+  --tray: #dbe8df;
   --bar: #14251e;
   --on-bar: #f5f8f5;
   --job: #d99a00;
@@ -36,6 +38,8 @@
     --soft: #9db3a8;
     --rule: #294038;
     --band: #12211b;
+    --card: #14241d;
+    --tray: #2c463c;
     --bar: #dfeae4;
     --on-bar: #0d1713;
     --job: #ffd042;
@@ -136,10 +140,55 @@ pre em.bad { color: var(--snap); }
 .steps time { margin-right: .4rem; font: 500 1rem var(--mono); color: var(--link); }
 .steps p { margin: 0; font-size: 1rem; }
 
-.cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 5vw, 4rem); margin: 1.5rem 0 0; }
-.cases div { padding-block: 1.2rem 1.4rem; border-top: 1px solid var(--rule); }
-.cases dt { font-weight: 600; }
-.cases dd { margin: 0; max-width: 42em; }
+/* 还管这些事：上面是小样，下面是说明；同一行的小样等高 */
+.feats { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3.25rem 2rem; margin-top: 2rem; }
+.feats article { grid-column: span 5; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+.feats .wide { grid-column: span 7; }
+.feats h3 { margin: 1.2rem 0 .3rem; font: 400 1.75rem/1.3 var(--title); }
+.feats article > p { margin: 0; max-width: 36em; color: var(--soft); }
+.spec { min-height: 15.5rem; border-radius: 4px; }
+pre.spec { display: grid; align-content: center; padding: 1.75rem; }
+.spec p { margin: 0; }
+.ask { display: inline-block; margin-block: .35rem; padding-left: .8rem; border-left: 3px solid var(--letter); color: #fff; }
+.sheet { background: var(--card); border: 1px solid var(--rule); }
+.letter, .field .letter { background: var(--letter); color: #1c2a12; }
+pre.letter { font-size: 1rem; line-height: 2; }
+.letter b { padding: .12em .45em; background: #1c2a12; color: var(--letter); font-weight: 500; }
+.green { background: var(--field); color: var(--on-field); }
+
+.watch { display: grid; align-content: space-between; padding: 1.75rem; }
+.watch ol { list-style: none; display: flex; align-items: center; margin: 0; padding: 0; }
+.watch li { flex: 1; display: flex; align-items: center; }
+.watch li::before { content: ""; flex: none; width: 11px; height: 11px; border: 2px solid var(--link); border-radius: 50%; }
+.watch li::after { content: ""; flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--link) 0 4px, transparent 4px 9px); opacity: .6; }
+.watch .up { flex: none; }
+.watch .up::before { width: 34px; height: 34px; border: 0; border-radius: 0; background: var(--letter); box-shadow: inset 0 0 0 3px var(--card), 0 0 0 3px var(--letter); }
+.watch .up::after { content: none; }
+.watch .tag { text-align: right; font-weight: 600; }
+
+.edit { display: grid; grid-template-rows: auto 1fr auto; }
+.edit .file, .edit .back { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .75rem 1.5rem; }
+.edit .file { font: .875rem/1.6 var(--mono); color: var(--soft); border-bottom: 1px solid var(--rule); }
+.edit pre { display: grid; align-content: center; padding: .9rem 0; background: none; color: var(--soft); border-radius: 0; line-height: 1.7; }
+.edit pre code { display: block; padding-inline: 1.5rem; }
+.edit del, .edit ins { display: inline-block; width: calc(100% + 3rem); margin-inline: -1.5rem; padding-inline: 1.5rem; color: var(--ink); text-decoration: none; }
+.edit del { background: color-mix(in srgb, var(--snap) 26%, transparent); }
+.edit ins { background: color-mix(in srgb, var(--link) 16%, transparent); }
+.edit .back { background: var(--field); color: var(--on-field); border-radius: 0 0 3px 3px; }
+.edit .back > code { font-weight: 600; }
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2.25rem; padding: 1.5rem; background: var(--tray); }
+.pair pre { position: relative; height: 100%; display: grid; align-content: center; padding: 1.1rem; overflow: visible; font-size: .82rem; }
+.pair pre code { overflow-x: auto; }
+.pair pre:first-child::after { content: ""; position: absolute; left: 100%; top: calc(50% - 2px); width: 2.25rem; height: 4px; background: var(--job); }
+
+.chunks { display: grid; align-content: space-between; gap: 1.25rem; padding: 1.75rem; }
+.chunks svg { display: block; width: 100%; }
+.got { fill: var(--on-field); }
+.rest { fill: var(--letter); }
+.chunks p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; font-size: .95rem; }
+.chunks span::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .5em; background: currentColor; }
+.k-rest { color: var(--letter); }
 
 /* 和 SSH 的区别 */
 main > .band { margin-top: clamp(3.5rem, 8vw, 6rem); padding-block: clamp(3.5rem, 8vw, 6rem); background: var(--band); }
@@ -172,10 +221,27 @@ main > .band { margin-top: clamp(3.5rem, 8vw, 6rem); padding-block: clamp(3.5rem
 .y1 { left: 0; } .y2 { left: 22.2%; } .y3 { left: 44.4%; } .y4 { left: 66.6%; } .y5 { left: 88.8%; width: 11.2%; }
 .runner.us .call { background: var(--field); color: var(--on-field); }
 
-.versus thead th:last-child, .versus td:last-child { padding-inline: 1.25rem; background: var(--paper); }
-.versus tbody td { width: 28%; }
-.versus tbody td:not(:last-child) { color: var(--soft); }
-.versus td:last-child { font-weight: 500; }
+/* 驿传一列是一联邮票：每格四边各打半个齿孔，相邻两格拼成整孔 */
+.versus { border-collapse: separate; border-spacing: 0; }
+.versus thead th { padding-bottom: 1rem; font: 500 .95rem/1.4 var(--mono); color: var(--soft); vertical-align: bottom; }
+.versus thead th:last-child { padding-left: 1.9rem; font: 400 1.9rem/1 var(--title); color: var(--ink); }
+.versus tbody th { width: 11.5rem; font: 400 1.5rem/1.35 var(--title); }
+.versus tbody th, .versus tbody td { padding-block: 1.5rem; vertical-align: middle; }
+.versus tbody td { width: 21%; color: var(--soft); }
+.versus .both span { display: flex; align-items: center; gap: 1rem; }
+.versus .both span::before, .versus .both span::after { content: ""; flex: 1; height: 1px; background: var(--soft); opacity: .35; }
+.versus tbody .stamp {
+  --hole: var(--band) 4.5px, transparent 5px;
+  width: 38%; padding: 1.35rem 1.9rem; border: 0; color: var(--on-field); line-height: 1.6;
+  background:
+    radial-gradient(circle at 0 50%, var(--hole)) 0 0 / 5px 16px no-repeat round,
+    radial-gradient(circle at 100% 50%, var(--hole)) 100% 0 / 5px 16px no-repeat round,
+    radial-gradient(circle at 50% 0, var(--hole)) 0 0 / 16px 5px round no-repeat,
+    radial-gradient(circle at 50% 100%, var(--hole)) 0 100% / 16px 5px round no-repeat,
+    var(--field);
+}
+.stamp code { white-space: nowrap; }
+.stamp strong { display: block; margin-bottom: .1rem; font: 400 1.75rem/1.3 var(--title); color: var(--letter); }
 
 .choose { display: grid; grid-template-columns: 1fr 1.4fr; gap: 2rem clamp(2rem, 6vw, 5rem); margin-top: clamp(2.5rem, 6vw, 4rem); }
 .choose ul { margin: .5rem 0 0; padding-left: 1.2rem; }
@@ -217,20 +283,26 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
 
 @media (max-width: 52rem) {
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .steps li, .cases, .ways, .limits, .choose, .roles, .runner { grid-template-columns: minmax(0, 1fr); }
+  .steps li, .ways, .limits, .choose, .roles, .runner { grid-template-columns: minmax(0, 1fr); }
   .roles li { border-right: 1px solid var(--rule); border-bottom: 0; }
   .roles .us { border-right-color: var(--field); }
   .runner h3 { grid-row: auto; }
   .runner > :not(h3) { grid-column: 1; }
-  /* 对比表改成一项一块，免得“驿传”一列滑出屏幕 */
-  .versus, .versus tbody, .versus tr, .versus th, .versus td { display: block; width: auto; }
+  .feats { grid-template-columns: minmax(0, 1fr); row-gap: 2.75rem; }
+  .feats article, .feats .wide { grid-column: 1 / -1; }
+  .spec { min-height: 0; }
+  .watch { gap: 1.75rem; }
+  /* 对比表改成一项一张邮票，免得“驿传”一列滑出屏幕 */
+  .versus, .versus tbody, .versus tr, .versus tbody th, .versus tbody td { display: block; width: auto; }
   .versus thead { display: none; }
-  .versus tr { padding-block: 1.1rem; border-top: 1px solid var(--rule); }
+  .versus tr + tr { margin-top: 2.25rem; }
   .versus tbody th, .versus tbody td { padding: 0; border: 0; }
-  .versus tbody td { position: relative; width: auto; padding: .3rem .75rem .3rem 7rem; }
-  .versus tbody td::before { content: attr(data-by); position: absolute; left: .75rem; }
-  .versus tbody th { padding: 0 .75rem .3rem; }
-  .versus tbody td:last-child { padding: .5rem .75rem .5rem 7rem; margin-top: .3rem; }
+  .versus tbody th { margin-bottom: .3rem; }
+  .versus tbody td { position: relative; padding: .15rem 0 .15rem 6.5rem; }
+  .versus tbody td::before { content: attr(data-by); position: absolute; left: 0; font: .85rem/2rem var(--mono); }
+  .versus .both span::before, .versus .both span::after { content: none; }
+  .versus tbody .stamp { width: auto; margin-top: .7rem; padding: 1.1rem 1.5rem; }
+  .versus tbody .stamp::before { content: none; }
 }
 @media (max-width: 34rem) {
   body { font-size: 1rem; }
@@ -243,6 +315,9 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   figcaption { padding-left: 0; }
   pre { font-size: .8rem; padding-inline: 1rem; }
   .roles li { padding-inline: 1.25rem; }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding: 1.1rem; }
+  .pair pre:first-child::after { left: 1.5rem; top: 100%; width: 4px; height: 1.5rem; }
+  .watch, .chunks, pre.spec { padding: 1.35rem; }
   .gone { font-size: .8rem; }
   .runner .call b { font-size: .7rem; }
   .y5 b { font-size: 0; }

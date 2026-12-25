@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-3.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -145,19 +145,17 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
     </div>
   </figure>
 
-  <div class="scroll" tabindex="0" role="region" aria-label="SSH、SSH 加 tmux 与驿传对比">
   <table class="versus">
     <thead><tr><td></td><th scope="col">SSH</th><th scope="col">SSH + tmux</th><th scope="col">驿传</th></tr></thead>
     <tbody>
-      <tr><th scope="row">回复丢了</th><td data-by="SSH">不知道执行了没有</td><td data-by="SSH + tmux">进会话里翻</td><td data-by="驿传">用 <code>ych jobs</code> 查；请求带幂等键，自动重试不会重复执行</td></tr>
-      <tr><th scope="row">引号和转义</th><td data-by="SSH">参数拼成一行，由远端 shell 再解析</td><td data-by="SSH + tmux">外面再套一层</td><td data-by="驿传">参数按数组传，脚本从标准输入原样送</td></tr>
-      <tr><th scope="row">几千行输出</th><td data-by="SSH">全部送回，占满上下文</td><td data-by="SSH + tmux">抓屏，或自己写日志再筛</td><td data-by="驿传">送回首尾和报错附近，其余在远端搜</td></tr>
-      <tr><th scope="row">输出里的密码</th><td data-by="SSH">原样显示</td><td data-by="SSH + tmux">原样显示</td><td data-by="驿传">识别到的会替换掉</td></tr>
-      <tr><th scope="row">改错了文件</th><td data-by="SSH">自己备份</td><td data-by="SSH + tmux">自己备份</td><td data-by="驿传"><code>ych undo</code></td></tr>
-      <tr><th scope="row">沙箱里要放什么</th><td data-by="SSH">SSH 私钥，还要连得到主机</td><td data-by="SSH + tmux">同左</td><td data-by="驿传">一把私钥；平台能代附令牌时，什么都不用放</td></tr>
+      <tr><th scope="row">回复丢了</th><td data-by="SSH">不知道执行了没有</td><td data-by="SSH + tmux">进会话里翻</td><td class="stamp"><strong>重试不重跑</strong>请求带幂等键，自动重试只算一次，<code>ych jobs</code> 也查得到</td></tr>
+      <tr><th scope="row">引号和转义</th><td data-by="SSH">参数拼成一行，远端 shell 再解析一遍</td><td data-by="SSH + tmux">外面再套一层</td><td class="stamp"><strong>原样送到</strong>参数按数组传，脚本从标准输入送</td></tr>
+      <tr><th scope="row">几千行输出</th><td data-by="SSH">全部送回，占满上下文</td><td data-by="SSH + tmux">抓屏，或自己写日志再筛</td><td class="stamp"><strong>只送要紧的</strong>首尾和报错附近先回来，其余在远端搜</td></tr>
+      <tr><th scope="row">输出里的密码</th><td class="both" colspan="2" data-by="两种都是"><span>原样显示</span></td><td class="stamp"><strong>自动遮住</strong>识别到的秘密换成占位符</td></tr>
+      <tr><th scope="row">改错了文件</th><td class="both" colspan="2" data-by="两种都是"><span>自己备份，自己还原</span></td><td class="stamp"><strong>退得回去</strong><code>ych undo</code> 恢复改动前的内容</td></tr>
+      <tr><th scope="row">沙箱里放什么</th><td class="both" colspan="2" data-by="两种都是"><span>SSH 私钥，还要连得到主机</span></td><td class="stamp"><strong>可以空手</strong>平台能代附令牌时什么都不用放，否则放一把私钥</td></tr>
     </tbody>
   </table>
-  </div>
 
   <div class="choose">
     <div>
@@ -180,20 +178,72 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 
 <section id="handles" class="wrap">
   <h2>还管这些事</h2>
-  <dl class="cases">
-    <div><dt>程序停下来问 <code>[y/N]</code></dt>
-      <dd>作业状态变成 <code>awaiting_input</code>，提示文字一并返回，用 <code>ych in</code> 回答。全屏程序可以取屏幕、发按键。</dd></div>
-    <div><dt>等服务起来</dt>
-      <dd><code>ych wait</code> 在主机一侧等端口、URL、文件或某行输出，不必写 <code>sleep</code> 循环。</dd></div>
-    <div><dt>密码和令牌混进输出</dt>
-      <dd>识别到的秘密换成 <code>[REDACTED:…]</code>。改配置文件时占位符可以原样写回，由主机还原成真实值。</dd></div>
-    <div><dt>文件改错了</dt>
-      <dd>改动记入日志。用 <code>ych log</code> 找到那一条，<code>ych undo</code> 恢复；文件后来又变过，就拒绝覆盖。</dd></div>
-    <div><dt>每次都要重新 <code>cd</code></dt>
-      <dd>很快跑完的 <code>ych sh</code> 脚本，里面的 <code>cd</code> 和 <code>export</code> 会带到下一次。</dd></div>
-    <div><dt>大文件传到一半</dt>
-      <dd>上传进度存在主机上，再执行一次 <code>ych put</code>，只补缺的部分。</dd></div>
-  </dl>
+  <div class="feats">
+    <article class="wide">
+<pre class="spec" tabindex="0" aria-label="程序等待回答的终端示例"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
+● demo j8 <em>awaiting_input</em> 3.2s cwd=/home/demo/app  …
+⌨ 等待输入（Confirm，已静默 0.8s）
+<span class="ask">Deploy to production? [y/N]</span>
+
+<span class="cmd">$ ych in demo j8 y</span>
+✎ demo j8 n=1 delivered running</code></pre>
+      <h3>程序停下来问</h3>
+      <p>作业状态变成 <code>awaiting_input</code>，提示文字一并返回，用 <code>ych in</code> 回答。全屏程序可以取屏幕、发按键。</p>
+    </article>
+    <article>
+      <div class="spec sheet watch">
+        <p><code>ych wait demo --port 127.0.0.1:8080</code></p>
+        <ol aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li class="up"></li></ol>
+        <p class="tag">8080 开了，立刻返回</p>
+      </div>
+      <h3>等服务起来</h3>
+      <p>在主机一侧等端口、URL、文件或某行输出，不必写 <code>sleep</code> 循环。</p>
+    </article>
+    <article>
+<pre class="spec letter" tabindex="0" aria-label="脱敏后的配置文件示例"><code>DB_HOST=127.0.0.1
+DB_USER=app
+DB_PASSWORD=<b>[REDACTED:3fa1]</b>
+API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
+      <h3>密码混进输出</h3>
+      <p>识别到的秘密换成占位符。改配置文件时占位符可以原样写回，由主机还原成真实值。</p>
+    </article>
+    <article class="wide">
+      <div class="spec sheet edit">
+        <p class="file"><span>site.conf</span><span>改动 42</span></p>
+<pre tabindex="0" aria-label="一处改动和它的撤销"><code>  server {
+<del>-   listen 8080;</del>
+<ins>+   listen 80800;</ins>
+    root /srv/app;
+  }</code></pre>
+        <p class="back"><code>ych undo demo 42</code><span>回到 <code>listen 8080;</code></span></p>
+      </div>
+      <h3>文件改错了</h3>
+      <p>改动记入日志。用 <code>ych log</code> 找到那一条，<code>ych undo</code> 恢复；文件后来又变过，就拒绝覆盖。</p>
+    </article>
+    <article class="wide">
+      <div class="spec pair">
+<pre tabindex="0" aria-label="第一次调用"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
+cd ~/app
+export RUST_LOG=info
+EOF</code></pre>
+<pre tabindex="0" aria-label="第二次调用"><code><span class="cmd">$ ych sh demo &lt;&lt;'EOF'</span>
+pwd; echo $RUST_LOG
+EOF
+<em>/home/demo/app
+info</em></code></pre>
+      </div>
+      <h3>记得上次在哪</h3>
+      <p>很快跑完的 <code>ych sh</code> 脚本，里面的 <code>cd</code> 和 <code>export</code> 会带到下一次。</p>
+    </article>
+    <article>
+      <div class="spec green chunks">
+        <svg viewBox="0 0 188 76" role="img" aria-label="共 60 块：断线前传了 37 块，再次执行只补 23 块"><path class="got" d="M0 0h12v12h-12zM16 0h12v12h-12zM32 0h12v12h-12zM48 0h12v12h-12zM64 0h12v12h-12zM80 0h12v12h-12zM96 0h12v12h-12zM112 0h12v12h-12zM128 0h12v12h-12zM144 0h12v12h-12zM160 0h12v12h-12zM176 0h12v12h-12zM0 16h12v12h-12zM16 16h12v12h-12zM32 16h12v12h-12zM48 16h12v12h-12zM64 16h12v12h-12zM80 16h12v12h-12zM96 16h12v12h-12zM112 16h12v12h-12zM128 16h12v12h-12zM144 16h12v12h-12zM160 16h12v12h-12zM176 16h12v12h-12zM0 32h12v12h-12zM16 32h12v12h-12zM32 32h12v12h-12zM48 32h12v12h-12zM64 32h12v12h-12zM80 32h12v12h-12zM96 32h12v12h-12zM112 32h12v12h-12zM128 32h12v12h-12zM144 32h12v12h-12zM160 32h12v12h-12zM176 32h12v12h-12zM0 48h12v12h-12z"/><path class="rest" d="M16 48h12v12h-12zM32 48h12v12h-12zM48 48h12v12h-12zM64 48h12v12h-12zM80 48h12v12h-12zM96 48h12v12h-12zM112 48h12v12h-12zM128 48h12v12h-12zM144 48h12v12h-12zM160 48h12v12h-12zM176 48h12v12h-12zM0 64h12v12h-12zM16 64h12v12h-12zM32 64h12v12h-12zM48 64h12v12h-12zM64 64h12v12h-12zM80 64h12v12h-12zM96 64h12v12h-12zM112 64h12v12h-12zM128 64h12v12h-12zM144 64h12v12h-12zM160 64h12v12h-12zM176 64h12v12h-12z"/></svg>
+        <p><span class="k-got">断线前 37 块</span><span class="k-rest">再来只补 23 块</span></p>
+      </div>
+      <h3>大文件传到一半</h3>
+      <p>上传进度存在主机上，再执行一次 <code>ych put</code>，只补缺的部分。</p>
+    </article>
+  </div>
 </section>
 
 <section id="connect" class="wrap">
