@@ -1,7 +1,7 @@
-/* 标题字体是朱雀仿宋的子集，只含“马可以换，信不会丢。驿传”。改标题要重新取子集，否则缺字会回退到系统字体。许可见 fonts/OFL.txt。 */
+/* 标题字体是朱雀仿宋 v0.212 的子集，只含页面上 h1、h2、.roles h3、.ways h3 和 .brand-zh 用到的字。改这些标题要重新取子集，否则缺字会回退到系统字体。字体缓存 7 天，所以每次重做都要换文件名。许可见 fonts/OFL.txt。 */
 @font-face {
   font-family: "Yichuan Title";
-  src: url("/fonts/yichuan-title.woff2") format("woff2");
+  src: url("/fonts/yichuan-title-2.woff2") format("woff2");
   font-display: swap;
 }
 
@@ -16,6 +16,10 @@
   --ink: #14251e;
   --soft: #4d6158;
   --rule: #cfdad3;
+  --band: #e8f0ea;
+  --bar: #14251e;
+  --on-bar: #f5f8f5;
+  --job: #d99a00;
   --link: #00694b;
   --term: #10231c;
   --term-ink: #cfe0d7;
@@ -31,6 +35,10 @@
     --ink: #dfeae4;
     --soft: #9db3a8;
     --rule: #294038;
+    --band: #12211b;
+    --bar: #dfeae4;
+    --on-bar: #0d1713;
+    --job: #ffd042;
     --link: #72cfa9;
     --term: #14241d;
   }
@@ -49,7 +57,9 @@ code { font-family: var(--mono); font-size: .9em; }
 .skip:focus { left: 1rem; top: 1rem; z-index: 1; padding: .5rem 1rem; background: var(--paper); }
 
 /* 首屏 */
-.field { background: var(--field); color: var(--on-field); }
+.field { position: relative; background: var(--field); color: var(--on-field); }
+/* 下沿是邮票齿孔 */
+div.field::after { content: ""; position: absolute; inset: auto 0 0; height: 7px; background: radial-gradient(circle at 50% 100%, var(--paper) 5.5px, transparent 6px) center bottom / 20px 7px repeat-x; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
 .bar a { color: inherit; text-decoration: none; }
 .bar nav { display: flex; gap: clamp(1rem, 3vw, 2rem); }
@@ -110,7 +120,7 @@ figcaption { margin-top: 1rem; padding-left: 3.2rem; font-size: .95rem; color: v
 
 /* 正文 */
 main > section { padding-top: clamp(3.5rem, 8vw, 6rem); }
-h2 { margin: 0 0 .75rem; font-size: clamp(1.6rem, 3.2vw, 2.15rem); line-height: 1.35; font-weight: 650; }
+h2 { margin: 0 0 .9rem; font: 400 clamp(2rem, 4.6vw, 3.1rem)/1.25 var(--title); text-wrap: balance; }
 .lead { margin: 0 0 2rem; max-width: 46em; text-wrap: pretty; color: var(--soft); }
 
 pre { margin: 0; padding: 1.1rem 1.25rem; overflow-x: auto; background: var(--term); color: var(--term-ink); border-radius: 4px; font-size: .875rem; line-height: 1.75; }
@@ -126,10 +136,65 @@ pre em.bad { color: var(--snap); }
 .steps time { margin-right: .4rem; font: 500 1rem var(--mono); color: var(--link); }
 .steps p { margin: 0; font-size: 1rem; }
 
-.cases { margin: 1.5rem 0 0; }
-.cases div { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: .2rem 2.5rem; padding-block: 1.1rem; border-top: 1px solid var(--rule); }
+.cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 5vw, 4rem); margin: 1.5rem 0 0; }
+.cases div { padding-block: 1.2rem 1.4rem; border-top: 1px solid var(--rule); }
 .cases dt { font-weight: 600; }
 .cases dd { margin: 0; max-width: 42em; }
+
+/* 和 SSH 的区别 */
+main > .band { margin-top: clamp(3.5rem, 8vw, 6rem); padding-block: clamp(3.5rem, 8vw, 6rem); background: var(--band); }
+.band h3 { margin: 0; font-size: 1.1rem; }
+.roles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr 1.25fr; }
+.roles li { padding: 1.4rem 1.75rem 1.6rem; border: 1px solid var(--rule); border-right: 0; }
+.roles h3, .ways h3 { margin: 0 0 .4rem; font: 400 2.1rem/1.25 var(--title); }
+.roles p { margin: 0; }
+.roles b { display: block; }
+.roles .us { background: var(--field); border-color: var(--field); color: var(--on-field); }
+.roles .us h3 { color: var(--letter); }
+
+.race { margin: clamp(2.5rem, 6vw, 4rem) 0; }
+.race figcaption { margin: 0 0 1rem; padding: 0; color: var(--ink); font-size: 1.1rem; font-weight: 600; }
+.runner { display: grid; grid-template-columns: 8rem minmax(0, 1fr); column-gap: 1.5rem; padding-block: 1.1rem 1.2rem; border-top: 1px solid var(--rule); }
+.runner h3 { grid-row: 1 / 4; padding-top: .3rem; }
+.runner > :not(h3) { grid-column: 2; }
+.runner p { margin: .35rem 0 0; }
+.runner .track { height: 2.3rem; }
+.runner .job.track { height: 1.1rem; }
+.runner .call { top: .4rem; background: var(--bar); color: var(--on-bar); }
+.runner .line, .runner .end { background: var(--job); }
+.runner .part { right: auto; width: 29%; }
+.runner .lostline { left: 30%; background: repeating-linear-gradient(90deg, var(--soft) 0 6px, transparent 6px 14px); opacity: .55; height: 3px; top: calc(50% - 1.5px); }
+.gone { position: absolute; left: 30.5%; top: .4rem; font-size: .9rem; line-height: 1.5rem; color: var(--soft); white-space: nowrap; }
+.s1 { left: 0; width: 29%; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 35%, 100% 60%, calc(100% - 7px) 100%, 0 100%); }
+.k1, .k2, .k3, .k4, .k5 { width: 1.6%; }
+.k1 { left: 0; } .k2 { left: 24%; } .k3 { left: 48%; } .k4 { left: 72%; } .k5 { left: 98.4%; }
+.y1, .y2, .y3, .y4 { width: 21.3%; }
+.y1 { left: 0; } .y2 { left: 22.2%; } .y3 { left: 44.4%; } .y4 { left: 66.6%; } .y5 { left: 88.8%; width: 11.2%; }
+.runner.us .call { background: var(--field); color: var(--on-field); }
+
+.versus thead th:last-child, .versus td:last-child { padding-inline: 1.25rem; background: var(--paper); }
+.versus tbody td { width: 28%; }
+.versus tbody td:not(:last-child) { color: var(--soft); }
+.versus td:last-child { font-weight: 500; }
+
+.choose { display: grid; grid-template-columns: 1fr 1.4fr; gap: 2rem clamp(2rem, 6vw, 5rem); margin-top: clamp(2.5rem, 6vw, 4rem); }
+.choose ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+.choose p { margin: .5rem 0 0; max-width: 38em; }
+
+/* 接入：信走的路线 */
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem clamp(2rem, 5vw, 4rem); }
+.route { list-style: none; display: flex; margin: 1rem 0 1.75rem; padding: 0; font-size: .85rem; line-height: 1.5; color: var(--soft); }
+.route li { position: relative; flex: 1; padding: 1.5rem .5rem 0 0; }
+.route li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: 13px; height: 13px; border: 3px solid var(--link); border-radius: 50%; background: var(--paper); }
+.route li::after { content: ""; position: absolute; left: 13px; right: 0; top: 5.5px; height: 2px; background: var(--link); }
+.route .host { flex: 0 0 auto; max-width: 8rem; }
+.route .host::before { border-radius: 0; background: var(--letter); }
+.route .host::after { content: none; }
+.route b { display: block; color: var(--ink); font-size: 1rem; }
+.ways dl { margin: 0; }
+.ways dl div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1rem; padding-block: .75rem; border-top: 1px solid var(--rule); }
+.ways dt { font-weight: 600; }
+.ways dd { margin: 0; }
 
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -138,9 +203,9 @@ thead th, thead td { border-top: 0; font-size: 1.1rem; }
 tbody th { width: 9rem; font-weight: 600; white-space: nowrap; }
 tbody td { width: 42%; }
 
-.limits { display: grid; gap: 1.25rem; max-width: 46em; }
+.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem clamp(1.5rem, 4vw, 3rem); margin-top: 1.5rem; }
 .limits p { margin: 0; }
-.limits strong { display: block; }
+.limits strong { display: block; margin-bottom: .35rem; }
 
 .progress { margin-bottom: 1.75rem; }
 .progress td { width: auto; }
@@ -152,7 +217,20 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
 
 @media (max-width: 52rem) {
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .steps li, .cases div { grid-template-columns: minmax(0, 1fr); }
+  .steps li, .cases, .ways, .limits, .choose, .roles, .runner { grid-template-columns: minmax(0, 1fr); }
+  .roles li { border-right: 1px solid var(--rule); border-bottom: 0; }
+  .roles .us { border-right-color: var(--field); }
+  .runner h3 { grid-row: auto; }
+  .runner > :not(h3) { grid-column: 1; }
+  /* 对比表改成一项一块，免得“驿传”一列滑出屏幕 */
+  .versus, .versus tbody, .versus tr, .versus th, .versus td { display: block; width: auto; }
+  .versus thead { display: none; }
+  .versus tr { padding-block: 1.1rem; border-top: 1px solid var(--rule); }
+  .versus tbody th, .versus tbody td { padding: 0; border: 0; }
+  .versus tbody td { position: relative; width: auto; padding: .3rem .75rem .3rem 7rem; }
+  .versus tbody td::before { content: attr(data-by); position: absolute; left: .75rem; }
+  .versus tbody th { padding: 0 .75rem .3rem; }
+  .versus tbody td:last-child { padding: .5rem .75rem .5rem 7rem; margin-top: .3rem; }
 }
 @media (max-width: 34rem) {
   body { font-size: 1rem; }
@@ -164,6 +242,13 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5
   .lost { font-size: .75rem; left: 22.3%; top: -.95rem; }
   figcaption { padding-left: 0; }
   pre { font-size: .8rem; padding-inline: 1rem; }
+  .roles li { padding-inline: 1.25rem; }
+  .gone { font-size: .8rem; }
+  .runner .call b { font-size: .7rem; }
+  .y5 b { font-size: 0; }
+  .route b { font-size: .9rem; }
+  .route { font-size: .8rem; }
+  .ways dl div { grid-template-columns: 6.5rem minmax(0, 1fr); }
   tbody th { width: auto; white-space: normal; min-width: 4.2rem; }
   th, td { padding-right: .9rem; font-size: .95rem; }
 }
