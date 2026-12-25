@@ -85,6 +85,8 @@ pub const OP_SPECS: &[OpSpec] = &[
     op("job.input", Effects::Mutate, "P3"),
     op("job.screen", Effects::Read, "P3"),
     op("wait", Effects::Read, "P3"),
+    // Rev 5 (spec §6.7): the only op for unknown credentials
+    op("pair", Effects::Idempotent, "rev 5"),
 ];
 
 pub fn lookup(name: &str) -> Option<&'static OpSpec> {

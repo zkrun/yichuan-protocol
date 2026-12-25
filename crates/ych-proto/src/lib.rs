@@ -27,7 +27,7 @@ pub use session::*;
 /// Protocol identifier returned by `whoami`.
 pub const PROTO: &str = "ych/1";
 /// Spec revision. Only ever increases; only additive changes within `/v1/`.
-pub const REV: u32 = 4;
+pub const REV: u32 = 5;
 
 /// HTTP header names (spec §5.7–§5.9).
 pub mod headers {
@@ -62,6 +62,15 @@ pub struct WhoamiResult {
     /// Rev 3: random per state dir (ADR-0010). Absent from older servers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_id: Option<String>,
+}
+
+/// `pair` (rev 5, spec §6.7); the result is a [`WhoamiResult`]. No `Debug`:
+/// the code is a secret.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(missing_debug_implementations)]
+pub struct PairArgs {
+    pub code: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

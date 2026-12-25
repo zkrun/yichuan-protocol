@@ -29,6 +29,7 @@ use ych_proto::{
 };
 
 mod doctor;
+mod pairing;
 mod schema;
 
 #[derive(Parser, Debug)]
@@ -87,6 +88,10 @@ enum Cmd {
     },
     /// Install ychd over SSH and pin its host certificate
     Enroll(enroll::Options),
+    /// On the host: make a one-time code that lets one agent connect
+    Pair(pairing::PairOptions),
+    /// Connect to a host with the code that `ych pair` printed there
+    Join(pairing::JoinOptions),
     /// Internal (enroll.sh): keep an existing daemon.toml, adding a key
     /// listener on ADDR if none covers it; write the result to OUT
     #[command(hide = true)]
@@ -903,6 +908,8 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(1)
         }
         Cmd::Enroll(opts) => enroll::run(&cli, opts).await,
+        Cmd::Pair(opts) => pairing::pair(&cli, opts),
+        Cmd::Join(opts) => pairing::join(&cli, opts).await,
         Cmd::EnrollConfig { daemon_toml, addr, out } => enroll::existing_config(daemon_toml, *addr, out),
         Cmd::Keygen { out, name } => {
             let id = ych_auth::Identity::generate()?;
@@ -1723,31 +1730,6 @@ fn create_new_private(path: &Path, contents: &str) -> Result<()> {
     Ok(())
 }
 
-fn write_atomic_private(path: &Path, contents: &str) -> Result<()> {
-    use std::io::Write;
-    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir)?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let tmp = dir.join(format!(".ych-tmp-{}-{nanos}", std::process::id()));
-    let res = (|| -> Result<()> {
-        let mut opts = std::fs::OpenOptions::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        let mut f = opts.write(true).create_new(true).open(&tmp)?;
-        f.write_all(contents.as_bytes())?;
-        f.sync_all()?;
-        std::fs::rename(&tmp, path)?;
-        Ok(())
-    })();
-    if res.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    res.with_context(|| format!("write {}", path.display()))
-}
-
 fn daemon_config_path(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(p) = explicit {
         return Ok(p.to_path_buf());
@@ -1764,6 +1746,11 @@ fn run_token(cli: &Cli, daemon_config: Option<&Path>, action: &TokenCmd) -> Resu
     let cfg = ych_server::DaemonConfig::load(&cfg_path)
         .with_context(|| format!("cannot load daemon config {} (pass --daemon-config PATH)", cfg_path.display()))?;
     let tokens_path = cfg.tokens_path();
+    // `pair` in the daemon changes the same file (ADR-0020).
+    let _lock = match action {
+        TokenCmd::List => None,
+        TokenCmd::New { .. } | TokenCmd::Revoke { .. } => Some(ych_server::pair::lock(&cfg.state_dir)?),
+    };
     let existing = match std::fs::read_to_string(&tokens_path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -1805,7 +1792,7 @@ fn run_token(cli: &Cli, daemon_config: Option<&Path>, action: &TokenCmd) -> Resu
             updated.push('\n');
             if let Some(out_path) = out {
                 create_new_private(out_path, &format!("{token}\n"))?;
-                if let Err(e) = write_atomic_private(&tokens_path, &updated) {
+                if let Err(e) = ych_server::pair::write_atomic_private(&tokens_path, &updated) {
                     let _ = std::fs::remove_file(out_path);
                     return Err(e);
                 }
@@ -1820,7 +1807,7 @@ fn run_token(cli: &Cli, daemon_config: Option<&Path>, action: &TokenCmd) -> Resu
                     eprintln!("wrote token for {name} to {}", out_path.display());
                 }
             } else {
-                write_atomic_private(&tokens_path, &updated)?;
+                ych_server::pair::write_atomic_private(&tokens_path, &updated)?;
                 outln!("{token}");
             }
             Ok(0)
@@ -1865,7 +1852,7 @@ fn run_token(cli: &Cli, daemon_config: Option<&Path>, action: &TokenCmd) -> Resu
                 }
             }
             ensure!(removed > 0, "no token named {name:?}");
-            write_atomic_private(&tokens_path, &kept)?;
+            ych_server::pair::write_atomic_private(&tokens_path, &kept)?;
             print_json_or(cli, &serde_json::json!({ "revoked": name, "count": removed }), || {
                 format!("revoked {removed} token(s) for {name}")
             });

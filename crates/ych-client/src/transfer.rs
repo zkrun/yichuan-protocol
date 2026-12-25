@@ -866,6 +866,7 @@ mod tests {
                 fp: host_id.fingerprint()?,
                 host_id: None,
                 proxy: None,
+                token_file: None,
             },
         );
         let cfg = ClientConfig { budget_s: None, preconnect: None, cert, key, hosts };
@@ -1095,6 +1096,7 @@ mod tests {
                     fp: String::new(),
                     host_id: Some(id.into()),
                     proxy: None,
+                    token_file: None,
                 },
             );
             let cfg =
@@ -1148,6 +1150,7 @@ mod tests {
                 fp: host_id.fingerprint()?,
                 host_id: Some(id.into()),
                 proxy: None,
+                token_file: None,
             },
         );
         let cfg = ClientConfig { budget_s: None, preconnect: None, cert, key, hosts };

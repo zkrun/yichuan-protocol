@@ -35,6 +35,9 @@ mod lines;
 /// The core profile: docs/client.md and examples/python (spec §1.1, §1.2).
 mod core_client;
 
+/// Pairing codes (spec §6.7, ADR-0020).
+mod pairing;
+
 /// Contract checks that hold before any P2 card lands (W0-02).
 mod contract;
 

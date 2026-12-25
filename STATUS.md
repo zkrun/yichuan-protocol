@@ -142,6 +142,7 @@ P3-08 follow-up done 2026-12-25: AGENT.md says to run `ych wait HOST JOB` after 
 ## Known gaps / notes
 
 - Test flake "daemon did not start" (#2, run 51803003975), addressed 2026-12-25: test ports now come from 20000–31999, once per process (`tests/util/port.rs`), so no parallel connection can take one before the daemon binds it. The cause was inferred, not reproduced; the P2/P3 harness now prints the daemon's exit status and stderr if it happens again.
+- Pairing (2026-12-25, owner request, no card): `ych pair` on the host, `ych join` on the client, op `pair`, spec §6.7 (rev 5), ADR-0020. Next: `ych up` (install on the host without SSH), then a public HTTPS address without Cloudflare setup (Tailscale Funnel; needs a trial on a real host).
 - Core profile (2026-12-25, owner request, no card): spec §1.1–§1.2, `docs/client.md`, `examples/python/ych_core.py`; no wire change, rev stays 4. New ops must be added to the table in §1.1 (`every_op_has_one_profile`).
 - `job.signal` on a terminal job (run 51806503311: `delivered: false` although the job was killed), changed 2026-12-25: `delivered` is true once a signal was sent to a member, also when the session is cleaned up part-way (spec §12.12; replaces private PR #70 ruling 2).
 - v0.1.0 is published (2026-12-25, tag on f128939); the aarch64 file was downloaded and smoke-tested on a real host.

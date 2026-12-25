@@ -37,6 +37,7 @@ pub mod journal;
 pub mod lockdown;
 mod machine;
 mod opget;
+pub mod pair;
 #[allow(dead_code)]
 mod routes;
 #[cfg(any(target_os = "linux", windows))]
@@ -63,6 +64,7 @@ pub(crate) struct State {
     #[allow(dead_code)]
     pub(crate) locks: Arc<fs::lock::PathLocks>,
     connections: Arc<tokio::sync::Semaphore>,
+    pub(crate) pairing: pair::Pairing,
 }
 
 fn authorized_clients(text: &str) -> Result<Vec<AuthorizedClient>> {
@@ -147,9 +149,9 @@ where
     let clients = if has_key {
         let clients_text = std::fs::read_to_string(&cfg.authorized_clients)
             .with_context(|| format!("read {}", cfg.authorized_clients.display()))?;
-        Arc::new(authorized_clients(&clients_text)?)
+        authorized_clients(&clients_text)?
     } else {
-        Arc::new(Vec::new())
+        Vec::new()
     };
     let key_tls = if has_key { Some(Arc::new(ych_auth::server_config(&identity)?)) } else { None };
     let bearer_tls = if cfg.listen.iter().any(|l| l.auth == config::AuthMode::Bearer && l.use_tls()) {
@@ -164,6 +166,7 @@ where
     };
     let state = Arc::new(State {
         connections: Arc::new(tokio::sync::Semaphore::new(64)),
+        pairing: pair::Pairing::new(cfg.authorized_clients.clone(), cfg.tokens_path(), clients),
         name: cfg.name.clone(),
         jobs: Arc::new(JobStore::new(&cfg.state_dir, shim_exe, identity.key_pem.as_bytes())?),
         sessions: Arc::new(SessionStore::new(&cfg.state_dir)?),
@@ -192,7 +195,7 @@ where
                     cfg.name,
                     identity.fingerprint()?
                 );
-                tasks.spawn(serve(listener, TlsAcceptor::from(tls), Arc::clone(&clients), Arc::clone(&state)));
+                tasks.spawn(serve(listener, TlsAcceptor::from(tls), Arc::clone(&state)));
             }
             config::AuthMode::Bearer => {
                 let acceptor = if listen.use_tls() {
@@ -344,12 +347,7 @@ async fn serve_io<I, S>(
     }
 }
 
-async fn serve(
-    listener: TcpListener,
-    acceptor: TlsAcceptor,
-    clients: Arc<Vec<AuthorizedClient>>,
-    state: Arc<State>,
-) -> Result<()> {
+async fn serve(listener: TcpListener, acceptor: TlsAcceptor, state: Arc<State>) -> Result<()> {
     loop {
         let (tcp, _peer) = match listener.accept().await {
             Ok(pair) => pair,
@@ -361,7 +359,6 @@ async fn serve(
         };
         let Ok(permit) = state.connections.clone().try_acquire_owned() else { continue };
         let acceptor = acceptor.clone();
-        let clients = Arc::clone(&clients);
         let state = Arc::clone(&state);
         tokio::spawn(async move {
             let _permit = permit;
@@ -370,37 +367,48 @@ async fn serve(
             let (active, activity) = tokio::sync::watch::channel(0);
             let peer = tls.get_ref().1.peer_certificates().and_then(|certs| certs.first());
             let fingerprint = peer.map(ych_auth::fingerprint).unwrap_or_default();
-            let client = peer.and_then(|cert| ych_auth::identify(&clients, cert)).cloned().map(Arc::new);
-            let authorized = client.is_some();
+            let client = peer.and_then(|cert| state.pairing.identify(cert)).map(Arc::new);
+            // Set once an unknown key has its answer: the connection ends.
+            let close = Arc::new(AtomicBool::new(false));
+            let close_on_unauth = Arc::clone(&close);
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
                 let request = ActiveRequest::start(&active);
                 let state = Arc::clone(&state);
                 let client = client.clone();
                 let fingerprint = fingerprint.clone();
+                let close_on_unauth = Arc::clone(&close_on_unauth);
                 async move {
                     let _request = request;
                     Ok::<_, Infallible>(match client {
                         Some(c) => handle_authorized(&state, &c, req).await,
                         None => {
-                            let mut response = reply::<()>(Err(ErrorBody::new(
-                                ErrorCode::Unauthorized,
-                                format!("client key {fingerprint} is not in authorized_clients"),
-                            )
-                            .with_detail(serde_json::json!({ "fingerprint": fingerprint }))));
-                            if req.version() != hyper::Version::HTTP_2 {
-                                response.headers_mut().insert(
-                                    hyper::header::CONNECTION,
-                                    hyper::header::HeaderValue::from_static("close"),
-                                );
-                            }
-                            response
+                            let version = req.version();
+                            let response = if pair::is_pair(&req) && !fingerprint.is_empty() {
+                                pair::handle(&state, pair::Credential::Key(fingerprint), req).await
+                            } else {
+                                reply::<()>(Err(ErrorBody::new(
+                                    ErrorCode::Unauthorized,
+                                    format!("client key {fingerprint} is not in authorized_clients"),
+                                )
+                                .with_detail(serde_json::json!({ "fingerprint": fingerprint }))))
+                            };
+                            close_on_unauth.store(true, Ordering::Release);
+                            closing(response, version)
                         }
                     })
                 }
             });
-            serve_io(tls, service, activity, Arc::new(AtomicBool::new(!authorized))).await;
+            serve_io(tls, service, activity, close).await;
         });
     }
+}
+
+/// Announce the end of an HTTP/1 connection after an unknown credential.
+fn closing(mut response: Resp, version: hyper::Version) -> Resp {
+    if version != hyper::Version::HTTP_2 {
+        response.headers_mut().insert(hyper::header::CONNECTION, hyper::header::HeaderValue::from_static("close"));
+    }
+    response
 }
 
 fn extract_bearer(headers: &hyper::HeaderMap) -> Option<&str> {
@@ -475,18 +483,19 @@ async fn serve_bearer(
                     Ok::<_, Infallible>(match authenticate_bearer(&tokens_path, req.headers()).await {
                         Some(c) => handle_authorized(&state, &c, req).await,
                         None => {
+                            let version = req.version();
+                            let token = extract_bearer(req.headers()).map(str::to_owned);
+                            let response = match token {
+                                Some(token) if pair::is_pair(&req) => {
+                                    pair::handle(&state, pair::Credential::Token(token), req).await
+                                }
+                                _ => reply::<()>(Err(ErrorBody::new(
+                                    ErrorCode::Unauthorized,
+                                    "invalid or missing bearer token",
+                                ))),
+                            };
                             close_on_unauth.store(true, Ordering::Release);
-                            let mut response = reply::<()>(Err(ErrorBody::new(
-                                ErrorCode::Unauthorized,
-                                "invalid or missing bearer token",
-                            )));
-                            if req.version() != hyper::Version::HTTP_2 {
-                                response.headers_mut().insert(
-                                    hyper::header::CONNECTION,
-                                    hyper::header::HeaderValue::from_static("close"),
-                                );
-                            }
-                            response
+                            closing(response, version)
                         }
                     })
                 }
@@ -610,6 +619,15 @@ async fn handle(state: &State, client: &AuthorizedClient, req: Request<Incoming>
     dispatch(state, client, op.name, key, query, body, started).await
 }
 
+pub(crate) fn whoami(state: &State) -> WhoamiResult {
+    WhoamiResult {
+        host: state.name.clone(),
+        proto: ych_proto::PROTO.into(),
+        rev: ych_proto::REV,
+        host_id: hostid::get(&state.state_dir),
+    }
+}
+
 async fn dispatch(
     state: &State,
     client: &AuthorizedClient,
@@ -624,13 +642,9 @@ async fn dispatch(
             if let Err(e) = parse::<JobListArgs>(&body) {
                 return reply::<()>(Err(e));
             }
-            reply(Ok(WhoamiResult {
-                host: state.name.clone(),
-                proto: ych_proto::PROTO.into(),
-                rev: ych_proto::REV,
-                host_id: hostid::get(&state.state_dir),
-            }))
+            reply(Ok(whoami(state)))
         }
+        "pair" => reply::<()>(Err(ErrorBody::new(ErrorCode::Exists, "this credential is already registered"))),
         "hello" => reply(Ok(hello(state))),
         "exec" => {
             let args: ExecArgs = match parse(&body) {

@@ -56,6 +56,10 @@ pub struct HostEntry {
     pub host_id: Option<String>,
     #[serde(default)]
     pub proxy: Option<String>,
+    /// File with this host's bearer token, relative to the config file
+    /// (written by `ych join`). Wins over `YCH_TOKEN`; bearer mode only.
+    #[serde(default)]
+    pub token_file: Option<PathBuf>,
 }
 
 impl HostEntry {
@@ -72,6 +76,11 @@ impl ClientConfig {
         let base = path.parent().unwrap_or(Path::new("."));
         for p in [&mut cfg.cert, &mut cfg.key] {
             if !p.as_os_str().is_empty() && p.is_relative() {
+                *p = base.join(&*p);
+            }
+        }
+        for p in cfg.hosts.values_mut().filter_map(|h| h.token_file.as_mut()) {
+            if p.is_relative() {
                 *p = base.join(&*p);
             }
         }
@@ -199,9 +208,15 @@ fn env_nonempty(upper: &str, lower: &str) -> Option<String> {
 
 impl Client {
     pub fn new(cfg: &ClientConfig, host: &str, deadline: Instant) -> Result<Self> {
-        // Bearer mode normally sends no Authorization (the platform proxy
-        // injects it); YCH_TOKEN is only for local testing (design §2.3).
-        let token = std::env::var("YCH_TOKEN").ok().filter(|t| !t.is_empty());
+        // Bearer mode without a token sends no Authorization: the platform
+        // proxy injects it (design §2.3).
+        let token = match cfg.hosts.get(host).filter(|e| e.is_bearer()).and_then(|e| e.token_file.as_ref()) {
+            Some(path) => {
+                let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+                Some(text.trim().to_owned()).filter(|t| !t.is_empty())
+            }
+            None => std::env::var("YCH_TOKEN").ok().filter(|t| !t.is_empty()),
+        };
         Self::with_bearer_token(cfg, host, deadline, token)
     }
 
@@ -757,7 +772,10 @@ mod tests {
         std::fs::write(&key, &id.key_pem)?;
         let fp = id.fingerprint()?;
         let mut hosts = BTreeMap::new();
-        hosts.insert("t".to_owned(), HostEntry { url: url.to_owned(), fp, host_id: None, proxy: None });
+        hosts.insert(
+            "t".to_owned(),
+            HostEntry { url: url.to_owned(), fp, host_id: None, proxy: None, token_file: None },
+        );
         Ok(ClientConfig { budget_s: None, preconnect: None, cert, key, hosts })
     }
 
@@ -779,7 +797,7 @@ mod tests {
             let mut hosts = BTreeMap::new();
             hosts.insert(
                 "b".to_owned(),
-                HostEntry { url: url.to_owned(), fp: String::new(), host_id: None, proxy: None },
+                HostEntry { url: url.to_owned(), fp: String::new(), host_id: None, proxy: None, token_file: None },
             );
             ClientConfig { budget_s: None, preconnect: None, cert: PathBuf::new(), key: PathBuf::new(), hosts }
         };

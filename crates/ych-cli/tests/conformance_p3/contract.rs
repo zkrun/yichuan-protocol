@@ -63,11 +63,11 @@ fn job_input_requires_idempotency_key() -> R {
     Ok(())
 }
 
-/// §8 + rev 4: whoami and hello report revision 4.
+/// §8: whoami and hello report the revision (rev 4: W0-04, rev 5: `pair`).
 #[test]
-fn revision_four() -> R {
+fn revision_five() -> R {
     let h = Harness::start()?;
-    assert_eq!(h.call("whoami", &json!({}))?["rev"], 4);
-    assert_eq!(h.call("hello", &json!({}))?["rev"], 4);
+    assert_eq!(h.call("whoami", &json!({}))?["rev"], 5);
+    assert_eq!(h.call("hello", &json!({}))?["rev"], 5);
     Ok(())
 }
