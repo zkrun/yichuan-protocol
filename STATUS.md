@@ -16,7 +16,7 @@ Repo: github.com/zkrun/yichuan-protocol (public, primary since 2026-12-25). Deve
 | P4 | Windows | ✅ (#50 … #90, spec §12.3, ADR-0017, ADR-0018); laptop acceptance 11/11 (#89) |
 | P5 | Hardening: job retention, log statistics, `out.incomplete` on log write errors | 🚧 PR #14, must-fix list posted |
 | P6 | Optional relay `ych relay` (ADR-0022) | 🚧 PR #16, must-fix list posted |
-| P7 | MCP facade `ych mcp` | 🚧 PR #15, must-fix list posted |
+| P7 | MCP facade `ych mcp` | 🚧 PR #15, review fixes: HTTP token required, reject Origin and non-JSON POST, stable idempotency key, concurrent stdio |
 
 ## Tasks (cards in docs/tasks/, rules in docs/tasks/README.md)
 

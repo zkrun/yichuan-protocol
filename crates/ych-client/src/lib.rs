@@ -525,6 +525,21 @@ impl Client {
         self.exec_with_key(args, None).await
     }
 
+    /// A fresh ULID suitable for an `Idempotency-Key`.
+    pub fn new_idempotency_key() -> String {
+        ulid::Ulid::generate().to_string()
+    }
+
+    /// Call a mutating `op` with a caller-supplied `Idempotency-Key`.
+    pub async fn call_with_idempotency_key<A: Serialize, R: DeserializeOwned>(
+        &self,
+        op: &str,
+        key: String,
+        args: &A,
+    ) -> Result<R, CallError> {
+        self.call_with_key(op, Some(key), || serde_json::to_vec(args)).await
+    }
+
     /// Run a command with an optional caller-supplied `Idempotency-Key` (ULID).
     pub async fn exec_with_key(
         &self,
@@ -538,6 +553,24 @@ impl Client {
                 serde_json::to_vec(&args)
             })
             .await?;
+        self.wait_loop(result, view).await
+    }
+
+    /// Run a command with a caller-supplied key and a `wait_ms` fixed by the
+    /// caller, not taken from the remaining budget. Retries with the same key
+    /// and the same arguments then send the same request bytes.
+    pub async fn exec_with_stable_wait(
+        &self,
+        mut args: ExecArgs,
+        idempotency_key: Option<String>,
+        wait_ms: u64,
+    ) -> Result<JobResult, CallError> {
+        let view = args.view.clone();
+        args.wait_ms = Some(wait_ms.min(ych_proto::MAX_WAIT_MS));
+        let result: JobResult = self.call_with_key("exec", idempotency_key, || serde_json::to_vec(&args)).await?;
+        if wait_ms == 0 {
+            return Ok(result);
+        }
         self.wait_loop(result, view).await
     }
 

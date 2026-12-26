@@ -545,7 +545,8 @@ fn http_e2e_streamable_http_and_bearer_auth() -> R {
 
 #[test]
 fn http_refuses_non_loopback_by_default() -> R {
-    let out = Command::new(YCH).args(["mcp", "--http", "0.0.0.0:8787"]).output()?;
+    let out =
+        Command::new(YCH).args(["mcp", "--http", "0.0.0.0:8787", "--token", "mcp-test-bearer-secret"]).output()?;
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--allow-remote"), "{stderr}");
@@ -557,5 +558,274 @@ fn http_refuses_non_loopback_by_default() -> R {
     assert!(!out2.status.success());
     let stderr2 = String::from_utf8_lossy(&out2.stderr);
     assert!(stderr2.contains("--token"), "{stderr2}");
+    Ok(())
+}
+
+fn http_call_headers(
+    port: u16,
+    method: &str,
+    path: &str,
+    auth: Option<&str>,
+    content_type: Option<&str>,
+    origin: Option<&str>,
+    body: Option<&str>,
+) -> Result<(u16, String), Box<dyn std::error::Error>> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))?;
+    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+    let body_bytes = body.unwrap_or("").as_bytes();
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body_bytes.len()
+    );
+    if let Some(ct) = content_type {
+        req.push_str(&format!("Content-Type: {ct}\r\n"));
+    }
+    if let Some(origin) = origin {
+        req.push_str(&format!("Origin: {origin}\r\n"));
+    }
+    if let Some(a) = auth {
+        req.push_str(&format!("Authorization: {a}\r\n"));
+    }
+    req.push_str("\r\n");
+    stream.write_all(req.as_bytes())?;
+    if !body_bytes.is_empty() {
+        stream.write_all(body_bytes)?;
+    }
+    stream.flush()?;
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw)?;
+    let (head, resp_body) = raw.split_once("\r\n\r\n").ok_or("malformed HTTP response")?;
+    let status_line = head.lines().next().ok_or("empty status line")?;
+    let status: u16 = status_line.split_whitespace().nth(1).ok_or("missing status code")?.parse()?;
+    Ok((status, resp_body.to_owned()))
+}
+
+#[test]
+fn http_without_token_refuses_to_start() -> R {
+    let out = Command::new(YCH).args(["mcp", "--http", "127.0.0.1:8787"]).env_remove("YCH_MCP_TOKEN").output()?;
+    assert!(!out.status.success(), "loopback --http without a token must fail");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--token"), "{stderr}");
+    Ok(())
+}
+
+#[test]
+fn http_rejects_origin_and_non_json_without_running_command() -> R {
+    let h = Harness::start()?;
+    let mcp_port = port::free_port()?;
+    let token = "mcp-test-bearer-secret";
+    let child = Command::new(YCH)
+        .env("YCH_CONFIG", h.config())
+        .args(["mcp", "--http", &format!("127.0.0.1:{mcp_port}"), "--token", token])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let _guard = ChildGuard(Some(child));
+    wait_for_port(mcp_port, Duration::from_secs(10))?;
+    let auth = format!("Bearer {token}");
+    let marker = h.dir.path().join("origin-or-plain-ran");
+    let marker_sh = format!("echo ran > {}", marker.display());
+    let exec_req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "ych_exec",
+            "arguments": { "host": "t", "sh": marker_sh }
+        }
+    })
+    .to_string();
+
+    let (status, _) = http_call_headers(
+        mcp_port,
+        "POST",
+        "/mcp",
+        Some(&auth),
+        Some("application/json"),
+        Some("http://evil.example"),
+        Some(&exec_req),
+    )?;
+    assert_eq!(status, 403, "request with Origin must be 403");
+
+    let (status, _) =
+        http_call_headers(mcp_port, "POST", "/mcp", Some(&auth), Some("text/plain"), None, Some(&exec_req))?;
+    assert_eq!(status, 415, "text/plain POST must be 415");
+    assert!(!marker.exists(), "rejected request must not run the command");
+    Ok(())
+}
+
+#[test]
+fn exec_same_idempotency_key_replays_one_job() -> R {
+    let h = Harness::start()?;
+    let mut child = Command::new(YCH)
+        .env("YCH_CONFIG", h.config())
+        .args(["mcp", "--stdio"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = child.stdout.take().ok_or("no stdout")?;
+    let mut reader = BufReader::new(stdout);
+    let counter = h.dir.path().join("idem-count");
+    let key = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let script = format!("echo ran >> {}", counter.display());
+
+    let call = |id: i64| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": {
+                "name": "ych_exec",
+                "arguments": {
+                    "host": "t",
+                    "sh": script,
+                    "wait_secs": 5,
+                    "idempotency_key": key
+                }
+            }
+        })
+    };
+
+    writeln!(stdin, "{}", call(1))?;
+    stdin.flush()?;
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    let first: Value = serde_json::from_str(&line)?;
+    let (first_meta, first_text) = parse_header_json(&first)?;
+    assert_eq!(first_meta["idempotency_key"], key, "{first_text}");
+    let job = first_meta["job"].as_str().ok_or("job")?.to_owned();
+
+    writeln!(stdin, "{}", call(2))?;
+    stdin.flush()?;
+    line.clear();
+    reader.read_line(&mut line)?;
+    let second: Value = serde_json::from_str(&line)?;
+    let (second_meta, second_text) = parse_header_json(&second)?;
+    assert_eq!(second_meta["job"], job, "{second_text}");
+    assert_eq!(second_meta["idempotency_key"], key, "{second_text}");
+
+    let counted = std::fs::read_to_string(&counter).unwrap_or_default();
+    let runs = counted.lines().filter(|l| !l.is_empty()).count();
+    assert_eq!(runs, 1, "command ran {runs} times: {counted:?}");
+
+    drop(stdin);
+    let _ = child.wait()?;
+    Ok(())
+}
+
+#[test]
+fn stdio_ping_and_kill_while_exec_waits() -> R {
+    let h = Harness::start()?;
+    let mut child = Command::new(YCH)
+        .env("YCH_CONFIG", h.config())
+        .args(["mcp", "--stdio"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = child.stdout.take().ok_or("no stdout")?;
+    let mut reader = BufReader::new(stdout);
+
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "ych_exec",
+                "arguments": { "host": "t", "sh": "sleep 30", "wait_secs": 0 }
+            }
+        })
+    )?;
+    stdin.flush()?;
+    let mut line = String::new();
+    reader.read_line(&mut line)?;
+    let bg: Value = serde_json::from_str(&line)?;
+    let (bg_meta, _) = parse_header_json(&bg)?;
+    let bg_job = bg_meta["job"].as_str().ok_or("bg job")?.to_owned();
+    assert_eq!(bg_meta["state"], "running");
+
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "ych_exec",
+                "arguments": { "host": "t", "sh": "sleep 20", "wait_secs": 20 }
+            }
+        })
+    )?;
+    stdin.flush()?;
+    // Give the waiting exec a moment to start before ping and kill.
+    std::thread::sleep(Duration::from_millis(300));
+
+    writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 3, "method": "ping"}))?;
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "ych_kill",
+                "arguments": { "host": "t", "job": bg_job, "signal": "TERM" }
+            }
+        })
+    )?;
+    stdin.flush()?;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if tx.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let ping_deadline = Instant::now() + Duration::from_secs(1);
+    let mut ping_ok = false;
+    let mut kill_ok = false;
+    while Instant::now() < deadline && !(ping_ok && kill_ok) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let Ok(line) = rx.recv_timeout(left.min(Duration::from_millis(200))) else {
+            continue;
+        };
+        let msg: Value = serde_json::from_str(line.trim())?;
+        if msg["id"] == 3 {
+            assert!(Instant::now() <= ping_deadline + Duration::from_millis(200), "ping arrived late");
+            assert_eq!(msg["result"], json!({}));
+            ping_ok = true;
+        } else if msg["id"] == 4 {
+            let (meta, text) = parse_header_json(&msg)?;
+            assert_eq!(meta["job"], bg_job, "{text}");
+            assert_eq!(meta["delivered"], true, "{text}");
+            kill_ok = true;
+        }
+    }
+    assert!(ping_ok, "ping did not answer within 1s while ych_exec was waiting");
+    assert!(kill_ok, "ych_kill did not finish while ych_exec was waiting");
+
+    drop(stdin);
+    let _ = child.kill();
+    let _ = child.wait();
     Ok(())
 }

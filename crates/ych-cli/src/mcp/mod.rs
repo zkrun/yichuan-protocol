@@ -25,7 +25,7 @@ pub struct McpArgs {
     /// Serve MCP over Streamable HTTP on ADDR (POST /mcp), e.g. 127.0.0.1:8787
     #[arg(long, value_name = "ADDR")]
     pub http: Option<String>,
-    /// Bearer token required on HTTP requests (or set YCH_MCP_TOKEN)
+    /// Bearer token required for --http (or set YCH_MCP_TOKEN)
     #[arg(long, env = "YCH_MCP_TOKEN", hide_env_values = true)]
     pub token: Option<String>,
     /// Allow binding --http to a non-loopback address (requires --token)
@@ -41,12 +41,9 @@ pub async fn run(config_path: PathBuf, args: &McpArgs) -> Result<u8> {
             .parse()
             .with_context(|| format!("invalid --http address {addr_str:?}; expected IP:PORT such as 127.0.0.1:8787"))?;
         let token = args.token.clone().filter(|t| !t.is_empty());
+        ensure!(token.is_some(), "--http requires --token (or YCH_MCP_TOKEN)");
         if !addr.ip().is_loopback() {
             ensure!(args.allow_remote, "refusing to bind --http to non-loopback address {addr} without --allow-remote");
-            ensure!(
-                token.is_some(),
-                "binding --http to non-loopback address {addr} requires --token (or YCH_MCP_TOKEN)"
-            );
         }
         transport::run_http(dispatcher, addr, token).await?;
     } else {

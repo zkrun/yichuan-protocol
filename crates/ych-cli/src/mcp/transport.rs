@@ -26,25 +26,42 @@ const MAX_HTTP_BODY: usize = 2 * 1024 * 1024;
 pub async fn run_stdio(dispatcher: Arc<Dispatcher>) -> Result<()> {
     let stdin = tokio::io::stdin();
     let mut lines = BufReader::new(stdin).lines();
-    let mut stdout = tokio::io::stdout();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(64);
+    let writer = tokio::spawn(async move {
+        let mut stdout = tokio::io::stdout();
+        while let Some(line) = rx.recv().await {
+            stdout.write_all(line.as_bytes()).await.context("write stdout")?;
+            stdout.flush().await.context("flush stdout")?;
+        }
+        Ok::<(), anyhow::Error>(())
+    });
+    let mut tasks = tokio::task::JoinSet::new();
 
     while let Some(line) = lines.next_line().await.context("read stdin")? {
-        let trimmed = line.trim();
+        let trimmed = line.trim().to_owned();
         if trimmed.is_empty() {
             continue;
         }
-        let reply = match dispatcher.handle_raw(trimmed).await {
-            Ok(Some(val)) => Some(val),
-            Ok(None) => None,
-            Err(err_resp) => serde_json::to_value(err_resp).ok(),
-        };
-        if let Some(val) = reply {
-            let mut out = serde_json::to_string(&val).context("serialize JSON-RPC response")?;
-            out.push('\n');
-            stdout.write_all(out.as_bytes()).await.context("write stdout")?;
-            stdout.flush().await.context("flush stdout")?;
-        }
+        let disp = Arc::clone(&dispatcher);
+        let tx = tx.clone();
+        tasks.spawn(async move {
+            let reply = match disp.handle_raw(&trimmed).await {
+                Ok(Some(val)) => Some(val),
+                Ok(None) => None,
+                Err(err_resp) => serde_json::to_value(err_resp).ok(),
+            };
+            if let Some(val) = reply {
+                let mut out = serde_json::to_string(&val).unwrap_or_else(|_| "{}".to_owned());
+                out.push('\n');
+                let _ = tx.send(out).await;
+            }
+        });
     }
+    drop(tx);
+    while let Some(joined) = tasks.join_next().await {
+        joined.context("stdio request task")?;
+    }
+    writer.await.context("stdout writer")??;
     Ok(())
 }
 
@@ -133,6 +150,10 @@ async fn handle_http_request(
         return text_response(StatusCode::NOT_FOUND, "not found");
     }
 
+    if req.headers().contains_key(header::ORIGIN) {
+        return text_response(StatusCode::FORBIDDEN, "origin not allowed");
+    }
+
     if req.method() == Method::OPTIONS {
         return Response::builder()
             .status(StatusCode::NO_CONTENT)
@@ -176,7 +197,18 @@ async fn handle_http_request(
     }
 }
 
+fn is_json_content_type(value: Option<&hyper::header::HeaderValue>) -> bool {
+    let Some(value) = value.and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    let media = value.split(';').next().unwrap_or("").trim();
+    media.eq_ignore_ascii_case("application/json")
+}
+
 async fn handle_post(req: Request<Incoming>, dispatcher: Arc<Dispatcher>) -> Response<Full<Bytes>> {
+    if !is_json_content_type(req.headers().get(header::CONTENT_TYPE)) {
+        return text_response(StatusCode::UNSUPPORTED_MEDIA_TYPE, "content-type must be application/json");
+    }
     let limited = Limited::new(req.into_body(), MAX_HTTP_BODY);
     let collected = match limited.collect().await {
         Ok(c) => c,

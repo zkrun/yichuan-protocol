@@ -95,7 +95,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
                     "wait_secs": { "type": "number", "minimum": 0, "description": "Maximum seconds to wait in this call (bounded)." },
                     "timeout_secs": { "type": "number", "minimum": 1, "description": "Remote job lifetime limit in seconds." },
                     "view_budget": { "type": "integer", "minimum": 256, "description": "Max UTF-8 bytes for the summary view." },
-                    "idempotency_key": { "type": "string", "description": "Optional 26-character ULID for idempotent retries." }
+                    "idempotency_key": { "type": "string", "description": "Optional 26-character ULID. The key used is returned with the result. If the result is unknown, retry with the same key and the same arguments; do not rerun with a new key." }
                 },
                 "required": ["host"],
                 "additionalProperties": false
@@ -216,7 +216,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
                     "session": { "type": "string", "description": "Session name (default: main)." },
                     "if_match": { "type": "string", "description": "Expected sha256 of existing file, or \"absent\" to require creating a new file." },
                     "parents": { "type": "boolean", "description": "Create missing parent directories." },
-                    "note": { "type": "string", "description": "Optional journal note." }
+                    "note": { "type": "string", "description": "Optional journal note." },
+                    "idempotency_key": { "type": "string", "description": "Optional 26-character ULID. The key used is returned with the result. If the result is unknown, retry with the same key and the same arguments; do not rerun with a new key." }
                 },
                 "required": ["host", "path", "text"],
                 "additionalProperties": false
@@ -330,6 +331,7 @@ struct FsWriteInput {
     if_match: Option<String>,
     parents: Option<bool>,
     note: Option<String>,
+    idempotency_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -403,6 +405,38 @@ fn fmt_call_error(err: CallError) -> String {
     }
 }
 
+const UNKNOWN_RESULT: &str = "结果不明，用同一个键和同样的参数重试，不要换键重跑";
+
+fn resolve_key(supplied: Option<String>) -> String {
+    supplied.filter(|k| !k.is_empty()).unwrap_or_else(Client::new_idempotency_key)
+}
+
+fn attach_key(key: &str, msg: String) -> String {
+    format!("{msg}\nidempotency_key: {key}")
+}
+
+fn fmt_keyed_error(key: &str, err: CallError) -> String {
+    match err {
+        CallError::Transport(e) => attach_key(key, format!("transport error: {e:#}\n{UNKNOWN_RESULT}")),
+        other => attach_key(key, fmt_call_error(other)),
+    }
+}
+
+/// `wait_ms` written into a keyed exec body. It depends only on `wait_secs`,
+/// never on the remaining budget, so a retry sends the same bytes.
+fn stable_wait_ms(wait_secs: Option<f64>) -> Result<u64, String> {
+    match wait_secs {
+        Some(secs) => {
+            if !secs.is_finite() || secs < 0.0 {
+                return Err("wait_secs must be a non-negative finite number".into());
+            }
+            let capped = secs.min(ych_proto::MAX_WAIT_MS as f64 / 1000.0);
+            Ok((capped * 1000.0) as u64)
+        }
+        None => Ok(45_000),
+    }
+}
+
 fn fence(label: &str, body: &str) -> String {
     let token = fence_token();
     if body.is_empty() {
@@ -428,7 +462,11 @@ fn run_hosts(config_path: &Path) -> Result<String, String> {
 }
 
 fn format_job_result(host: &str, r: &JobResult) -> String {
-    let meta = json!({
+    format_job_result_with_key(host, r, None)
+}
+
+fn format_job_result_with_key(host: &str, r: &JobResult, key: Option<&str>) -> String {
+    let mut meta = json!({
         "host": host,
         "job": r.job,
         "state": r.state,
@@ -445,12 +483,22 @@ fn format_job_result(host: &str, r: &JobResult) -> String {
         "incomplete": r.out.incomplete,
         "resume_hint": (r.state == JobState::Running).then_some("Job is still running; call ych_wait with this job id."),
     });
+    if let Some(key) = key {
+        meta["idempotency_key"] = json!(key);
+    }
     let header = serde_json::to_string_pretty(&meta).unwrap_or_default();
     let fenced = fence("remote output", &r.out.view);
     format!("{header}\n{fenced}")
 }
 
 async fn run_exec(config_path: &Path, input: ExecInput) -> Result<String, String> {
+    let key = resolve_key(input.idempotency_key.clone());
+    run_exec_inner(config_path, input, &key)
+        .await
+        .map_err(|msg| if msg.contains("idempotency_key:") { msg } else { attach_key(&key, msg) })
+}
+
+async fn run_exec_inner(config_path: &Path, input: ExecInput, key: &str) -> Result<String, String> {
     match (&input.argv, &input.sh) {
         (Some(argv), None) => {
             if argv.is_empty() {
@@ -476,7 +524,9 @@ async fn run_exec(config_path: &Path, input: ExecInput) -> Result<String, String
         None => None,
     };
 
-    let client = connect(config_path, &input.host, input.wait_secs)?;
+    // Omitted wait_secs waits at most 45 s so a client timeout does not hide the job id.
+    let wait_secs = input.wait_secs.or(Some(45.0));
+    let client = connect(config_path, &input.host, wait_secs)?;
     let args = ExecArgs {
         session: input.session,
         argv: input.argv,
@@ -487,20 +537,10 @@ async fn run_exec(config_path: &Path, input: ExecInput) -> Result<String, String
         view: input.view_budget.map(|b| View { budget: Some(b), mode: None }),
         ..ExecArgs::default()
     };
-
-    let result = if input.wait_secs == Some(0.0) && input.idempotency_key.is_none() {
-        client.exec_no_wait(args).await
-    } else if input.wait_secs == Some(0.0) {
-        // Explicit idempotency key with zero wait: bound the client deadline tightly.
-        let mut zero_client = connect(config_path, &input.host, Some(0.0))?;
-        zero_client.limit(Duration::from_millis(1));
-        zero_client.exec_with_key(args, input.idempotency_key).await
-    } else {
-        client.exec_with_key(args, input.idempotency_key).await
-    };
-
-    let r = result.map_err(fmt_call_error)?;
-    Ok(format_job_result(&input.host, &r))
+    let wait_ms = stable_wait_ms(input.wait_secs)?;
+    let result = client.exec_with_stable_wait(args, Some(key.to_owned()), wait_ms).await;
+    let r = result.map_err(|e| fmt_keyed_error(key, e))?;
+    Ok(format_job_result_with_key(&input.host, &r, Some(key)))
 }
 
 async fn run_wait(config_path: &Path, input: WaitInput) -> Result<String, String> {
@@ -612,6 +652,13 @@ async fn run_fs_read(config_path: &Path, input: FsReadInput) -> Result<String, S
 }
 
 async fn run_fs_write(config_path: &Path, input: FsWriteInput) -> Result<String, String> {
+    let key = resolve_key(input.idempotency_key.clone());
+    run_fs_write_inner(config_path, input, &key)
+        .await
+        .map_err(|msg| if msg.contains("idempotency_key:") { msg } else { attach_key(&key, msg) })
+}
+
+async fn run_fs_write_inner(config_path: &Path, input: FsWriteInput, key: &str) -> Result<String, String> {
     let client = connect(config_path, &input.host, None)?;
     let args = FsWriteArgs {
         path: input.path,
@@ -622,7 +669,10 @@ async fn run_fs_write(config_path: &Path, input: FsWriteInput) -> Result<String,
         note: input.note,
         ..FsWriteArgs::default()
     };
-    let r: FsWriteResult = client.call("fs.write", &args).await.map_err(fmt_call_error)?;
+    let r: FsWriteResult = client
+        .call_with_idempotency_key("fs.write", key.to_owned(), &args)
+        .await
+        .map_err(|e| fmt_keyed_error(key, e))?;
     serde_json::to_string_pretty(&json!({
         "host": input.host,
         "path": r.path,
@@ -630,6 +680,7 @@ async fn run_fs_write(config_path: &Path, input: FsWriteInput) -> Result<String,
         "size": r.size,
         "created": r.created,
         "seq": r.seq,
+        "idempotency_key": key,
     }))
     .map_err(|e| e.to_string())
 }
