@@ -29,7 +29,8 @@ leaves a working credential in the transcript.
 ## Rejected
 - Handing out the credential itself, even with an expiry: it stays valid for
   whoever reads the chat first, and nobody notices.
-- Our own relay: a service to run and to trust.
+- Our own relay: a service to run and to trust. (Since then accepted as an
+  option: ADR-0022.)
 
 ## Consequences
 One unauthenticated op more. Whoever gets the code first is in: the real agent
