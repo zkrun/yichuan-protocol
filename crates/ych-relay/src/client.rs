@@ -352,10 +352,11 @@ pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
     // Liveness is based on receive time so a stalled send cannot hide a dead path.
     let deadline = tokio::time::sleep(cfg.ready_timeout);
     tokio::pin!(deadline);
+    // Before the ticker starts, so that its third tick is never just short of the limit.
+    let mut last_frame = std::time::Instant::now();
     let mut ping = tokio::time::interval(cfg.ping_interval);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ping.tick().await;
-    let mut last_frame = std::time::Instant::now();
     let liveness_limit = cfg.ping_interval.saturating_mul(3);
     loop {
         tokio::select! {
