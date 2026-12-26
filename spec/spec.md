@@ -286,9 +286,10 @@ max_body, max_jobs}, host: {os, arch, name, shell, now}}`.
 A session is a durable server record, not a persistent shell. Store name,
 cwd (initially home), shell, base environment and overrides including
 removals. Capture the login environment once on creation with
-`bash -lc 'env -0'` where available. Bound capture by 5 s and the remaining
-request budget. On failure use the daemon environment. Never expose the
-base environment or values in a session response.
+`bash -lc 'env -0'` where available. Bound capture by 5 s, whatever the
+request's `wait_ms`: on failure the session keeps the daemon environment for
+good, so a short call must not cut the capture off. Never expose the base
+environment or values in a session response.
 
 | POST op | effects | args | result |
 |---|---|---|---|
@@ -310,8 +311,9 @@ Each exec opens its session if absent and starts a fresh process there.
 Apply session overrides to base_env, then noninteractive defaults and
 per-call overrides. Explicit exec cwd/env are local to that launch.
 For `sh`, an EXIT trap records cwd and exported environment (NUL-delimited).
-Only when the job finishes within the **original** exec wait and capture
-succeeds, atomically merge changes relative to launch into the session.
+Only when the job finishes within the **original** exec wait (counted as in
+§11, its 500 ms minimum included) and capture succeeds, atomically merge
+changes relative to launch into the session.
 Concurrent updates to the same field use last writer wins. Report the
 resulting cwd and changed variable names in `sticky` when changes were
 committed. No values, functions or aliases. argv, subsequent waits and
