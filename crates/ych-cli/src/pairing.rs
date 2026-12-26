@@ -34,6 +34,9 @@ pub(super) struct PairOptions {
     minutes: u64,
     #[arg(long, value_name = "PATH")]
     daemon_config: Option<PathBuf>,
+    /// Relay invite from ych relay init, or the stored relay when passed alone
+    #[arg(long, value_name = "INVITE", num_args = 0..=1, default_missing_value = "")]
+    relay: Option<String>,
 }
 
 // No Debug: the code is a secret.
@@ -251,6 +254,9 @@ pub(super) struct UpOptions {
     /// Only update the installed daemon to this ych; make no code
     #[arg(long, conflicts_with_all = ["addr", "url", "host_name", "minutes"])]
     no_code: bool,
+    /// Relay invite from ych relay init: connect this host through that relay
+    #[arg(long, value_name = "INVITE", conflicts_with_all = ["addr", "url"])]
+    relay: Option<String>,
 }
 
 /// Where the installed daemon listens, and whether that is the listener for
@@ -319,6 +325,9 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
         }
     };
     ensure!(valid_name(&name), "the host name {name:?} cannot go into a code; pass --host-name");
+    if let Some(invite) = &opts.relay {
+        return up_relay(cli, opts, &name, invite).await;
+    }
     let public = opts.url.as_deref().map(public_url).transpose()?;
     let (ip, bearer) = match &public {
         _ if opts.no_code => installed_listener()?,
@@ -367,6 +376,7 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
             role: "admin".into(),
             minutes: opts.minutes,
             daemon_config: None,
+            relay: None,
         },
     )
     .await
@@ -407,7 +417,13 @@ async fn leads_to_a_daemon(url: &str) -> bool {
 }
 
 pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
+    if opts.relay.is_some() {
+        return pair_relay(cli, opts).await;
+    }
     let cfg = super::manage::host_config(opts.daemon_config.as_deref(), "pair")?;
+    if cfg.listen.is_empty() && !cfg.relay.is_empty() {
+        return pair_relay(cli, opts).await;
+    }
     ensure!(valid_name(&cfg.name), "the host name {:?} in daemon.toml cannot go into a code", cfg.name);
     let (url, fp) = match &opts.url {
         Some(url) => {
@@ -449,6 +465,9 @@ pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
 }
 
 pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
+    if opts.code.trim().starts_with("ychr1,") {
+        return join_relay(cli, opts).await;
+    }
     let code = Code::parse(&opts.code)?;
     let name = opts.host.clone().unwrap_or_else(|| code.host.clone());
     ensure!(valid_name(&name), "invalid host name {name:?}");
@@ -545,6 +564,251 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     enroll::replace_config(&path, &text)?;
     super::print_json_or(cli, &serde_json::json!({ "host": name, "url": code.url, "host_id": code.host_id }), || {
         format!("joined {name} at {} (saved in {}); the rules for agents: ych guide", code.url, path.display())
+    });
+    Ok(0)
+}
+
+#[cfg(target_os = "linux")]
+async fn up_relay(cli: &super::Cli, opts: &UpOptions, name: &str, invite_text: &str) -> Result<u8> {
+    let invite = ych_relay::RelayInvite::parse(invite_text)?;
+    ensure!(
+        Path::new("/run/systemd/system").is_dir(),
+        "ych up needs systemd; without it, run ych daemon yourself and then ych pair --relay"
+    );
+    if !cli.json {
+        eprintln!("Installing ych as a service; sudo may ask for your password.");
+    }
+    // Keep the usual local listener so an existing direct setup stays usable.
+    // The agent itself connects through the relay and needs no open port.
+    let ip = listen_ip(None)?;
+    enroll::install_here(name, ip, false).await?;
+    let path = super::daemon_config_path(None)?;
+    super::relay_setup::apply_invite(&path, &invite)?;
+    restart_service()?;
+    if opts.no_code {
+        super::print_json_or(cli, &serde_json::json!({ "relay": invite.url, "room": invite.room }), || {
+            "the daemon now connects to the relay; no pairing code was made".to_owned()
+        });
+        return Ok(0);
+    }
+    emit_relay_code(cli, &path, None, "admin", opts.minutes, &invite).await
+}
+
+#[cfg(target_os = "linux")]
+fn restart_service() -> Result<()> {
+    let status = std::process::Command::new("sudo")
+        .args(["systemctl", "restart", "ychd.service"])
+        .status()
+        .context("restart ychd.service")?;
+    ensure!(status.success(), "could not restart ychd.service");
+    Ok(())
+}
+
+async fn pair_relay(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
+    let path = super::daemon_config_path(opts.daemon_config.as_deref())?;
+    let invite = if let Some(text) = opts.relay.as_deref().filter(|s| !s.is_empty()) {
+        let invite = ych_relay::RelayInvite::parse(text)?;
+        let name = opts.name.as_deref().unwrap_or("ych");
+        // A client name is not the host name. Use a stable default host name.
+        let _ = name;
+        super::relay_setup::ensure_daemon_config(&path, "ych")?;
+        super::relay_setup::apply_invite(&path, &invite)?;
+        invite
+    } else {
+        let cfg = ych_server::DaemonConfig::load(&path)
+            .with_context(|| format!("cannot load daemon config {}", path.display()))?;
+        super::relay_setup::stored_invite(&cfg)?
+    };
+    emit_relay_code(cli, &path, opts.name.as_deref(), &opts.role, opts.minutes, &invite).await
+}
+
+async fn emit_relay_code(
+    cli: &super::Cli,
+    path: &Path,
+    client_name: Option<&str>,
+    role_name: &str,
+    minutes: u64,
+    invite: &ych_relay::RelayInvite,
+) -> Result<u8> {
+    let cfg = ych_server::DaemonConfig::load(path)?;
+    ensure!(valid_name(&cfg.name), "the host name {:?} in daemon.toml cannot go into a code", cfg.name);
+    prepare_state_dir(&cfg.state_dir)?;
+    let fp = Identity::load(&cfg.cert, &cfg.key)?.fingerprint()?;
+    let Some(host_id) = ych_server::pair::host_id(&cfg.state_dir) else {
+        super::print_json_or(
+            cli,
+            &serde_json::json!({ "relay": invite.url, "room": invite.room, "code": null }),
+            || "relay settings saved; start the daemon, then run ych pair --relay".to_owned(),
+        );
+        return Ok(0);
+    };
+    let name = match client_name {
+        Some(name) => name.to_owned(),
+        None => format!("agent-{}", &ych_auth::bearer::generate()?[4..8]),
+    };
+    let role = if role_name == "ro" { Role::Ro } else { Role::Admin };
+    let secret = ych_server::pair::issue(&cfg.state_dir, &name, role, Duration::from_secs(minutes * 60))?;
+    let code = format!(
+        "ychr1,{},{},{},{},{},{},{}",
+        cfg.name, invite.url, invite.room, invite.client_token, fp, host_id, secret
+    );
+    ensure!(!code.contains(&invite.host_token), "pairing code must not contain the host token");
+    let letter = relay_letter(&cfg.name, &code, minutes);
+    if !cli.json {
+        eprintln!("The code is for one client, {name} (role {role_name}). Whoever has it can use this host.");
+        eprintln!("Send this to your agent:\n");
+    }
+    super::print_json_or(
+        cli,
+        &serde_json::json!({ "code": code, "name": name, "role": role_name, "minutes": minutes }),
+        || letter,
+    );
+    Ok(0)
+}
+
+fn prepare_state_dir(state_dir: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        ych_platform::windows::acl::prepare_private_root(state_dir)?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::create_dir_all(state_dir)?;
+        Ok(())
+    }
+}
+
+fn relay_letter(host: &str, code: &str, minutes: u64) -> String {
+    let check = if cfg!(windows) { "hostname" } else { "uname -a" };
+    format!(
+        "Please connect to my machine \"{host}\" with ych, through its relay: \
+         https://github.com/zkrun/yichuan-protocol\n\
+         Your machine only needs to reach that relay.\n\n\
+         1. If ych guide does not work, install or update ych (Linux):\n   \
+            {INSTALL}\n   \
+            On Windows use the commands in {README_CONNECT} instead.\n\
+         2. Connect. The code works once, for {minutes} minutes:\n   \
+            ych join {code}\n\
+         3. Check it:\n   \
+            ych x {host} -- {check}\n\
+         4. Run ych guide and follow those rules.\n\
+         5. Add to your instructions file (such as AGENTS.md): run commands on {host} with ych; rules: ych guide"
+    )
+}
+
+struct RelayCode {
+    host: String,
+    url: String,
+    room: String,
+    client_token: String,
+    fp: String,
+    host_id: String,
+    secret: String,
+}
+
+impl RelayCode {
+    fn parse(text: &str) -> Result<Self> {
+        let fields: Vec<_> = text.trim().split(',').collect();
+        let [tag, host, url, room, client_token, fp, host_id, secret] = fields[..] else {
+            bail!("not a relay pairing code: expected ychr1 and seven more fields");
+        };
+        ensure!(tag == "ychr1", "not a relay pairing code");
+        ensure!(valid_name(host), "pairing code: invalid host name");
+        ych_relay::validate_relay_url_with(url, true).map_err(|_| anyhow!("pairing code: invalid relay url"))?;
+        ensure!(
+            !room.is_empty() && room.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+            "pairing code: invalid room"
+        );
+        ensure!(
+            !client_token.is_empty() && !client_token.bytes().any(|b| b.is_ascii_whitespace()),
+            "pairing code: invalid relay token"
+        );
+        ensure!(enroll::valid_pin(fp), "pairing code: invalid fingerprint");
+        ensure!(ych_proto::is_host_id(host_id), "pairing code: invalid host id");
+        ensure!(ych_server::pair::is_token(secret), "pairing code: it seems to be cut off");
+        Ok(Self {
+            host: host.to_owned(),
+            url: url.to_owned(),
+            room: room.to_owned(),
+            client_token: client_token.to_owned(),
+            fp: fp.to_owned(),
+            host_id: host_id.to_owned(),
+            secret: secret.to_owned(),
+        })
+    }
+}
+
+async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
+    let code = RelayCode::parse(&opts.code)?;
+    let name = opts.host.clone().unwrap_or_else(|| code.host.clone());
+    ensure!(valid_name(&name), "invalid host name {name:?}");
+    let path = cli.config_to_extend(opts.here)?;
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_owned();
+    super::create_config_dir(&dir)?;
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(dir.join(".enroll.lock"))?;
+    lock.try_lock().context("another enrollment is in progress")?;
+
+    let (mut cfg, mut text) = if path.try_exists()? {
+        (ClientConfig::load(&path)?, fs::read_to_string(&path)?)
+    } else {
+        (
+            ClientConfig {
+                budget_s: None,
+                preconnect: None,
+                cert: PathBuf::new(),
+                key: PathBuf::new(),
+                hosts: Default::default(),
+            },
+            String::new(),
+        )
+    };
+    ensure!(
+        !cfg.hosts.contains_key(&name),
+        "{} already has a host {name:?}; pass --as NAME, or delete its block there first",
+        path.display()
+    );
+    if cfg.cert.as_os_str().is_empty() && cfg.key.as_os_str().is_empty() {
+        enroll::identity(&dir)?;
+        text.insert_str(0, "cert = \"client.cert.pem\"\nkey = \"client.key.pem\"\n");
+        (cfg.cert, cfg.key) = (dir.join("client.cert.pem"), dir.join("client.key.pem"));
+    }
+    let entry = format!(
+        "\n[hosts.\"{name}\"]\nrelay = \"{}\"\nrelay_room = \"{}\"\nrelay_token = \"{}\"\nfp = \"{}\"\nhost_id = \"{}\"\n",
+        code.url, code.room, code.client_token, code.fp, code.host_id
+    );
+    cfg.hosts.insert(
+        name.clone(),
+        HostEntry {
+            fp: code.fp.clone(),
+            host_id: Some(code.host_id.clone()),
+            relay: Some(code.url.clone()),
+            relay_token: Some(code.client_token.clone()),
+            relay_room: Some(code.room.clone()),
+            ..HostEntry::default()
+        },
+    );
+    let connect = || Client::new(&cfg, &name, Instant::now() + Duration::from_secs(30));
+    let paired: Result<WhoamiResult, CallError> =
+        connect()?.call("pair", &PairArgs { code: code.secret.clone() }).await;
+    let check: Result<WhoamiResult, CallError> = connect()?.call("whoami", &serde_json::json!({})).await;
+    if let Err(e) = check {
+        let e = paired.err().unwrap_or(e);
+        return Err(match e {
+            CallError::Api { body, .. } if body.error.code == ErrorCode::Unauthorized => {
+                anyhow!("the host refused the code: {}. Run ych pair there again", body.error.msg)
+            }
+            CallError::Transport(e) => anyhow!("no answer through the relay: {e:#}"),
+            e => anyhow!("relay pairing failed: {e}"),
+        });
+    }
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&entry);
+    enroll::replace_config(&path, &text)?;
+    super::print_json_or(cli, &serde_json::json!({ "host": name, "relay": code.url, "host_id": code.host_id }), || {
+        format!("joined {name} through the relay (saved in {}); the rules for agents: ych guide", path.display())
     });
     Ok(0)
 }

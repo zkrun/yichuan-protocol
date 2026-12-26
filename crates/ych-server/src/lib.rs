@@ -399,8 +399,13 @@ async fn serve_relay(
 ) -> Result<()> {
     let mut workers = tokio::task::JoinSet::new();
     for _ in 0..relay.standby {
-        let dial_cfg = ych_relay::RelayDialConfig::new(relay.url.clone(), token.clone(), ych_relay::RelayRole::Host)
-            .with_room(relay.room.clone());
+        let dial_cfg = {
+            let mut dial =
+                ych_relay::RelayDialConfig::new(relay.url.clone(), token.clone(), ych_relay::RelayRole::Host)
+                    .with_room(relay.room.clone());
+            dial.allow_insecure_ws = relay.allow_insecure_ws;
+            dial
+        };
         let acceptor = acceptor.clone();
         let state = Arc::clone(&state);
         workers.spawn(async move {

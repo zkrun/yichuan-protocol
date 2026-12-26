@@ -90,6 +90,9 @@ pub struct HostEntry {
     /// Optional room name verified against the relay token.
     #[serde(default)]
     pub relay_room: Option<String>,
+    /// Permit plain `ws://` to a non-loopback relay.
+    #[serde(default)]
+    pub allow_insecure_ws: bool,
 }
 
 impl HostEntry {
@@ -296,7 +299,8 @@ impl Client {
         let entry = cfg.hosts.get(host).ok_or_else(|| anyhow!("unknown host {host:?} (not in config)"))?;
         let mut relay_bridge: Option<relay::RelayBridge> = None;
         let (builder, bearer_token, base, cache_url) = if let Some(relay_url) = &entry.relay {
-            let parsed_relay = ych_relay::validate_relay_url(relay_url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
+            let parsed_relay = ych_relay::validate_relay_url_with(relay_url, entry.allow_insecure_ws)
+                .map_err(|e| anyhow!("host {host:?}: {e}"))?;
             ensure!(!entry.fp.is_empty(), "host {host:?}: relay requires pinned server fingerprint (fp)");
             ensure!(
                 !cfg.cert.as_os_str().is_empty() && !cfg.key.as_os_str().is_empty(),
@@ -305,9 +309,13 @@ impl Client {
             let relay_tok = entry.resolve_relay_token(host)?;
             let identity = ych_auth::Identity::load(&cfg.cert, &cfg.key)?;
             let tls = ych_auth::client_config(&identity, &entry.fp)?;
-            let dial_cfg =
-                ych_relay::RelayDialConfig::new(parsed_relay.as_str(), relay_tok, ych_relay::RelayRole::Client)
-                    .with_room(entry.relay_room.clone());
+            let dial_cfg = {
+                let mut dial =
+                    ych_relay::RelayDialConfig::new(parsed_relay.as_str(), relay_tok, ych_relay::RelayRole::Client)
+                        .with_room(entry.relay_room.clone());
+                dial.allow_insecure_ws = entry.allow_insecure_ws;
+                dial
+            };
             let bridge = relay::RelayBridge::start(dial_cfg)?;
             let local_base = bridge.local_base().to_owned();
             relay_bridge = Some(bridge);

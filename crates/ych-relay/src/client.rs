@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
 use crate::config::RelayRole;
-use crate::{HEADER_ROLE, HEADER_ROOM, validate_relay_url};
+use crate::{HEADER_ROLE, HEADER_ROOM, validate_relay_url_with};
 
 /// Parameters for dialing a relay server and waiting to be paired.
 #[derive(Clone)]
@@ -32,6 +32,8 @@ pub struct RelayDialConfig {
     pub ping_interval: Duration,
     /// Optional custom TLS config (for tests); `None` uses system root CAs with `ring`.
     pub tls_config: Option<Arc<rustls::ClientConfig>>,
+    /// Permit plain `ws://` to a non-loopback relay.
+    pub allow_insecure_ws: bool,
 }
 
 impl fmt::Debug for RelayDialConfig {
@@ -60,6 +62,7 @@ impl RelayDialConfig {
             ready_timeout,
             ping_interval: Duration::from_secs(20),
             tls_config: None,
+            allow_insecure_ws: false,
         }
     }
 
@@ -143,7 +146,7 @@ struct ReadySignal {
 /// Dial the relay, authenticate, wait for `{"ready":true}`, and return a
 /// bidirectional byte stream backed by WebSocket binary frames.
 pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
-    let parsed = validate_relay_url(&cfg.url)?;
+    let parsed = validate_relay_url_with(&cfg.url, cfg.allow_insecure_ws)?;
     let host = parsed.host_str().ok_or_else(|| anyhow!("relay url missing host"))?.to_owned();
     let port = parsed.port_or_known_default().ok_or_else(|| anyhow!("relay url missing port"))?;
     let use_tls = parsed.scheme() == "wss";
@@ -411,12 +414,12 @@ mod tests {
 
     #[test]
     fn validates_relay_urls() {
-        assert!(validate_relay_url("wss://relay.example.com/v1/relay").is_ok());
-        assert!(validate_relay_url("ws://127.0.0.1:7024/v1/relay").is_ok());
-        assert!(validate_relay_url("ws://localhost:7024/v1/relay").is_ok());
-        assert!(validate_relay_url("ws://relay.example.com/v1/relay").is_err());
-        assert!(validate_relay_url("https://relay.example.com/v1/relay").is_err());
-        assert!(validate_relay_url("wss://user:pass@relay.example.com/v1/relay").is_err());
+        assert!(crate::validate_relay_url("wss://relay.example.com/v1/relay").is_ok());
+        assert!(crate::validate_relay_url("ws://127.0.0.1:7024/v1/relay").is_ok());
+        assert!(crate::validate_relay_url("ws://localhost:7024/v1/relay").is_ok());
+        assert!(crate::validate_relay_url("ws://relay.example.com/v1/relay").is_err());
+        assert!(crate::validate_relay_url("https://relay.example.com/v1/relay").is_err());
+        assert!(crate::validate_relay_url("wss://user:pass@relay.example.com/v1/relay").is_err());
     }
 
     #[tokio::test]

@@ -49,6 +49,13 @@ pub struct RelayConfig {
     /// Number of waiting host connections kept ready on this relay (1..=16, default 2).
     #[serde(default = "default_relay_standby")]
     pub standby: usize,
+    /// Client role token, kept so `ych pair` can put it in a relay pairing code.
+    /// Optional: hand-written configs without it stay valid.
+    #[serde(default)]
+    pub client_token: Option<String>,
+    /// Permit plain `ws://` to a non-loopback relay.
+    #[serde(default)]
+    pub allow_insecure_ws: bool,
 }
 
 impl fmt::Debug for RelayConfig {
@@ -164,7 +171,7 @@ impl DaemonConfig {
             }
         }
         for relay in &self.relay {
-            ych_relay::validate_relay_url(&relay.url)?;
+            ych_relay::validate_relay_url_with(&relay.url, relay.allow_insecure_ws)?;
             anyhow::ensure!(
                 relay.token.is_some() != relay.token_file.is_some(),
                 "relay {}: specify either token or token_file",

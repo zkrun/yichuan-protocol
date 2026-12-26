@@ -1843,6 +1843,28 @@ TLS itself.
     and `key` are required. Plain `ws://` is permitted only on loopback; all
     other relay URLs MUST use `wss://`.
 
+- **Three-step setup.** No configuration file has to be written by hand.
+  1. On the relay: `ych relay init --url wss://...` writes `relay.toml`
+     with random host and client tokens and prints `ych relay <config>`
+     plus one host command `ych up --relay <invite>`. `ych relay add-room`
+     adds another room and prints a new invite. An existing config is not
+     replaced unless `--force` is given.
+  2. On the host: `ych up --relay <invite>` stores the relay in
+     `daemon.toml` (including the optional `client_token`) and prints a
+     pairing code. `ych up --relay <invite> --no-code` only stores the
+     relay. Where `ych up` is not used, `ych pair --relay <invite>`
+     stores the relay and, once the daemon has started, prints the code.
+     A later `ych pair --relay` reuses the stored relay.
+  3. On the client: `ych join <code>` pairs through the relay and writes
+     `relay`, `relay_room`, `relay_token` and the host fingerprint.
+     The client code and the saved client config MUST NOT contain the host
+     role token.
+  The invite is `ych-relay-v1,<url>,<room>,<host_token>,<client_token>`.
+  A relay pairing code is
+  `ychr1,<host>,<url>,<room>,<client_token>,<fingerprint>,<host_id>,<secret>`.
+  Plain `ws://` to a non-loopback relay is accepted only with
+  `--allow-insecure-ws`, which is recorded so later connections keep it.
+
 ## 99. Not yet specified
 
 `exec` snapshots (P5), journal, CAS and key retention (P5).

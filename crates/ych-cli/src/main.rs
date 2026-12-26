@@ -32,6 +32,7 @@ use ych_proto::{
 mod doctor;
 mod manage;
 mod pairing;
+mod relay_setup;
 mod schema;
 mod script;
 
@@ -109,8 +110,50 @@ struct DaemonArgs {
     task: bool,
 }
 
+#[derive(clap::Subcommand, Debug)]
+enum RelayCmd {
+    /// Create relay.toml and print the command to run on the host
+    Init {
+        /// Public wss:// address of this relay
+        #[arg(long)]
+        url: String,
+        /// Where to write the relay config (default: ~/.config/ych/relay.toml)
+        #[arg(long, value_name = "PATH")]
+        config: Option<PathBuf>,
+        /// Address the relay listens on (default: 127.0.0.1:7024)
+        #[arg(long)]
+        listen: Option<std::net::SocketAddr>,
+        /// Room name (default: default)
+        #[arg(long)]
+        room: Option<String>,
+        /// Allow plain ws:// to a relay that is not on loopback
+        #[arg(long)]
+        allow_insecure_ws: bool,
+        /// Replace an existing relay config
+        #[arg(long)]
+        force: bool,
+    },
+    /// Add another room and print the command for that host
+    AddRoom {
+        /// Relay config written by ych relay init
+        #[arg(long, value_name = "PATH")]
+        config: Option<PathBuf>,
+        /// Public wss:// address of this relay
+        #[arg(long)]
+        url: String,
+        /// Room name (default: the next unused room-N)
+        #[arg(long)]
+        room: Option<String>,
+        /// Allow plain ws:// to a relay that is not on loopback
+        #[arg(long)]
+        allow_insecure_ws: bool,
+    },
+}
+
 #[derive(clap::Args, Debug)]
 struct RelayArgs {
+    #[command(subcommand)]
+    action: Option<RelayCmd>,
     /// Relay config TOML (rooms, limits, timeouts, optional TLS)
     #[arg(value_name = "RELAY_TOML")]
     relay_toml: Option<PathBuf>,
@@ -1063,6 +1106,30 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(0)
         }
         Cmd::Relay(args) => {
+            if let Some(action) = &args.action {
+                let text = match action {
+                    RelayCmd::Init { url, config, listen, room, allow_insecure_ws, force } => {
+                        relay_setup::init(&relay_setup::InitOpts {
+                            url: url.clone(),
+                            config: config.clone(),
+                            listen: *listen,
+                            room: room.clone(),
+                            allow_insecure_ws: *allow_insecure_ws,
+                            force: *force,
+                        })?
+                    }
+                    RelayCmd::AddRoom { config, url, room, allow_insecure_ws } => {
+                        relay_setup::add_room(&relay_setup::AddRoomOpts {
+                            config: config.clone(),
+                            url: url.clone(),
+                            room: room.clone(),
+                            allow_insecure_ws: *allow_insecure_ws,
+                        })?
+                    }
+                };
+                out!("{}", text);
+                return Ok(0);
+            }
             let cfg = if let Some(path) = &args.relay_toml {
                 ensure!(
                     args.host_token.is_none() && args.client_token.is_none() && args.listen.is_none(),

@@ -358,3 +358,143 @@ async fn relay_reconnects_after_relay_restart() -> Result<()> {
     }
     Ok(())
 }
+
+fn free_port() -> Result<u16> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    Ok(listener.local_addr()?.port())
+}
+
+fn run_ych(args: &[&str]) -> Result<std::process::Output> {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ych")).args(args).output()?;
+    Ok(out)
+}
+
+fn stdout_of(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+struct ChildGuard(std::process::Child);
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn spawn_ych(args: &[&str]) -> Result<ChildGuard> {
+    let child = std::process::Command::new(env!("CARGO_BIN_EXE_ych"))
+        .args(args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    Ok(ChildGuard(child))
+}
+
+#[test]
+fn relay_setup_init_refuses_overwrite_and_duplicate_room() -> Result<()> {
+    let dir = TempDir::new()?;
+    let cfg = dir.path().join("relay.toml");
+    let cfg_s = cfg.to_string_lossy().into_owned();
+    let first = run_ych(&["relay", "init", "--url", "wss://relay.example.com/v1/relay", "--config", &cfg_s])?;
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let text = stdout_of(&first);
+    assert!(text.contains("ych relay"), "{text}");
+    assert!(text.contains("ych up --relay ych-relay-v1,"), "{text}");
+    let again = run_ych(&["relay", "init", "--url", "wss://relay.example.com/v1/relay", "--config", &cfg_s])?;
+    assert!(!again.status.success());
+    let added = run_ych(&[
+        "relay",
+        "add-room",
+        "--config",
+        &cfg_s,
+        "--url",
+        "wss://relay.example.com/v1/relay",
+        "--room",
+        "other",
+    ])?;
+    assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+    let dup = run_ych(&[
+        "relay",
+        "add-room",
+        "--config",
+        &cfg_s,
+        "--url",
+        "wss://relay.example.com/v1/relay",
+        "--room",
+        "other",
+    ])?;
+    assert!(!dup.status.success());
+    let public = run_ych(&[
+        "relay",
+        "init",
+        "--url",
+        "ws://relay.example.com/v1/relay",
+        "--config",
+        &dir.path().join("bad.toml").to_string_lossy(),
+    ])?;
+    assert!(!public.status.success());
+    Ok(())
+}
+
+#[test]
+fn relay_setup_three_steps_without_handwritten_toml() -> Result<()> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    let port = free_port()?;
+    let relay_cfg = root.join("relay.toml");
+    let relay_cfg_s = relay_cfg.to_string_lossy().into_owned();
+    let url = format!("ws://127.0.0.1:{port}");
+    let listen = format!("127.0.0.1:{port}");
+    let init = run_ych(&["relay", "init", "--url", &url, "--listen", &listen, "--config", &relay_cfg_s])?;
+    assert!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
+    let init_text = stdout_of(&init);
+    let invite = init_text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("ych up --relay "))
+        .ok_or_else(|| anyhow::anyhow!("no invite in: {init_text}"))?
+        .to_owned();
+    let host_token = invite.split(',').nth(3).unwrap_or("").to_owned();
+    assert!(!host_token.is_empty());
+
+    let _relay = spawn_ych(&["relay", &relay_cfg_s])?;
+    std::thread::sleep(Duration::from_millis(300));
+
+    let daemon_toml = root.join("host").join("daemon.toml");
+    if let Some(parent) = daemon_toml.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let daemon_s = daemon_toml.to_string_lossy().into_owned();
+    let prepared = run_ych(&["pair", "--relay", &invite, "--daemon-config", &daemon_s])?;
+    assert!(prepared.status.success(), "{}", String::from_utf8_lossy(&prepared.stderr));
+
+    let _daemon = spawn_ych(&["daemon", "--daemon-config", &daemon_s])?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    let code = loop {
+        let issued = run_ych(&["pair", "--relay", "--daemon-config", &daemon_s])?;
+        let text = stdout_of(&issued);
+        if let Some(code) = text.lines().find_map(|l| l.trim().strip_prefix("ych join ")) {
+            break code.to_owned();
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(anyhow::anyhow!("no pairing code: {} {}", text, String::from_utf8_lossy(&issued.stderr)));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    assert!(code.starts_with("ychr1,"), "{code}");
+    assert!(!code.contains(&host_token), "client pairing code leaked the host token");
+
+    let client_cfg = root.join("client").join("config.toml");
+    let client_s = client_cfg.to_string_lossy().into_owned();
+    let joined = run_ych(&["--config", &client_s, "join", &code])?;
+    assert!(joined.status.success(), "{} {}", stdout_of(&joined), String::from_utf8_lossy(&joined.stderr));
+    let saved = std::fs::read_to_string(&client_cfg)?;
+    assert!(saved.contains("relay = "), "{saved}");
+    assert!(saved.contains("relay_token = "), "{saved}");
+    assert!(!saved.contains(&host_token), "client config leaked the host token");
+
+    let ran = run_ych(&["--config", &client_s, "x", "ych", "--", "echo", "setup-ok"])?;
+    let out = stdout_of(&ran);
+    assert!(ran.status.success(), "{out} {}", String::from_utf8_lossy(&ran.stderr));
+    assert!(out.contains("setup-ok"), "{out}");
+    Ok(())
+}
