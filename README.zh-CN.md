@@ -241,7 +241,8 @@ EOF
 ```
 
 agent 的沙箱只能经代理访问 Tailscale 网络时，用 `ych join 配对码 --proxy http://地址:端口` 接入
-（也支持 `socks5h://`；v0.4.0 之后的版本才有）。已经接入的主机，例如经 Tailscale 用户态网络连接的，在主机条目里加
+（也支持 `socks5h://`；v0.4.0 之后的版本才有）。代理的账号密码会变时，
+用 `--proxy-auth-env HTTPS_PROXY` 指明它们在哪个环境变量里，每次运行都会重新读取。已经接入的主机，例如经 Tailscale 用户态网络连接的，在主机条目里加
 `proxy = "socks5h://localhost:1055"`，还可以在顶层加
 `preconnect = "<重启 tailscaled 的命令>"`。
 

@@ -54,6 +54,28 @@ pub(super) struct JoinOptions {
     /// (CONNECT) or socks5h://HOST:PORT
     #[arg(long, value_name = "URL", value_parser = proxy_url)]
     proxy: Option<String>,
+    /// Environment variable with the credentials for --proxy, read at every
+    /// run: a proxy URL or USER:PASSWORD. For credentials that change
+    #[arg(long, value_name = "NAME", requires = "proxy", value_parser = variable_name)]
+    proxy_auth_env: Option<String>,
+}
+
+fn variable_name(name: &str) -> Result<String, String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("expected the name of a variable, not its value".into());
+    }
+    Ok(name.to_owned())
+}
+
+/// The lines for `--proxy` in a host entry.
+fn proxy_lines(opts: &JoinOptions) -> String {
+    let mut lines = String::new();
+    for (key, value) in [("proxy", &opts.proxy), ("proxy_auth_env", &opts.proxy_auth_env)] {
+        if let Some(value) = value {
+            lines.push_str(&format!("{key} = \"{value}\"\n"));
+        }
+    }
+    lines
 }
 
 /// Goes into TOML as it is; whether it is a proxy URL is checked on connecting.
@@ -535,9 +557,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
         }
         entry.push_str(&format!("fp = \"{}\"\n", code.fp));
     }
-    if let Some(proxy) = &opts.proxy {
-        entry.push_str(&format!("proxy = \"{proxy}\"\n"));
-    }
+    entry.push_str(&proxy_lines(opts));
     cfg.hosts.insert(
         name.clone(),
         HostEntry {
@@ -545,6 +565,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
             fp: code.fp.clone(),
             host_id: Some(code.host_id.clone()),
             proxy: opts.proxy.clone(),
+            proxy_auth_env: opts.proxy_auth_env.clone(),
             token_file: bearer.then(|| dir.join(&token_name)),
             ..HostEntry::default()
         },
@@ -794,9 +815,7 @@ async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
         "\n[hosts.\"{name}\"]\nrelay = \"{}\"\nrelay_room = \"{}\"\nrelay_token = \"{}\"\nfp = \"{}\"\nhost_id = \"{}\"\n",
         code.url, code.room, code.client_token, code.fp, code.host_id
     );
-    if let Some(proxy) = &opts.proxy {
-        entry.push_str(&format!("proxy = \"{proxy}\"\n"));
-    }
+    entry.push_str(&proxy_lines(opts));
     cfg.hosts.insert(
         name.clone(),
         HostEntry {
@@ -806,6 +825,7 @@ async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
             relay_token: Some(code.client_token.clone()),
             relay_room: Some(code.room.clone()),
             proxy: opts.proxy.clone(),
+            proxy_auth_env: opts.proxy_auth_env.clone(),
             ..HostEntry::default()
         },
     );

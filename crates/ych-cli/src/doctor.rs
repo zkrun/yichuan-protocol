@@ -175,7 +175,15 @@ pub async fn run(cfg: &ClientConfig, host: &str) -> Result<u8> {
 
     // 1. Proxy / SOCKS.
     let mut proxy_ok = true;
-    match &entry.proxy {
+    let proxy = match entry.proxy_url() {
+        Ok(proxy) => proxy,
+        Err(e) => {
+            report.fail(STEPS[0], format!("{e:#}"));
+            report.skip(&STEPS[1..], "no usable proxy");
+            return Ok(report.exit_code());
+        }
+    };
+    match &proxy {
         None => report.ok(STEPS[0], "none (direct)"),
         Some(url) => {
             let shown = without_userinfo(url);
@@ -245,7 +253,7 @@ pub async fn run(cfg: &ClientConfig, host: &str) -> Result<u8> {
     };
     // socks5h and HTTP(S) proxies resolve the target themselves; the local
     // resolver may not even work there (e.g. the sandbox), so do not test it.
-    if let Some(proxy) = entry.proxy.as_deref().filter(|p| proxy_resolves(p)) {
+    if let Some(proxy) = proxy.as_deref().filter(|p| proxy_resolves(p)) {
         report.ok(STEPS[1], format!("{} resolved by proxy {}", server.host, without_userinfo(proxy)));
     } else if !local_dns(&mut report, &server, deadline).await {
         report.skip(&STEPS[2..], "DNS failed");

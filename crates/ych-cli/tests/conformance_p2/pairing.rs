@@ -250,9 +250,10 @@ fn join_without_a_route_says_what_is_missing() -> R {
     Ok(())
 }
 
-/// An HTTP proxy that knows one host, `host.invalid:7022`, and leads to `daemon`.
-fn connect_proxy(daemon: String) -> Res<u16> {
-    fn tunnel(mut client: TcpStream, daemon: &str) -> std::io::Result<()> {
+/// An HTTP proxy that knows one host, `host.invalid:7022`, and leads to
+/// `daemon`. With `auth` it wants that Basic value.
+fn connect_proxy(daemon: String, auth: Option<&'static str>) -> Res<u16> {
+    fn tunnel(mut client: TcpStream, daemon: &str, auth: Option<&str>) -> std::io::Result<()> {
         let (mut head, mut byte) = (Vec::new(), [0u8]);
         while !head.ends_with(b"\r\n\r\n") {
             client.read_exact(&mut byte)?;
@@ -260,6 +261,10 @@ fn connect_proxy(daemon: String) -> Res<u16> {
         }
         if !head.starts_with(b"CONNECT host.invalid:7022 ") {
             return client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
+        }
+        let sent = String::from_utf8_lossy(&head).to_lowercase();
+        if auth.is_some_and(|a| !sent.contains(&format!("proxy-authorization: basic {a}\r\n").to_lowercase())) {
+            return client.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n");
         }
         let mut host = TcpStream::connect(daemon)?;
         client.write_all(b"HTTP/1.1 200 OK\r\n\r\n")?;
@@ -276,7 +281,7 @@ fn connect_proxy(daemon: String) -> Res<u16> {
     std::thread::spawn(move || {
         for client in listener.incoming().flatten() {
             let daemon = daemon.clone();
-            std::thread::spawn(move || tunnel(client, &daemon));
+            std::thread::spawn(move || tunnel(client, &daemon, auth));
         }
     });
     Ok(port)
@@ -292,7 +297,7 @@ fn join_through_a_proxy_keeps_the_proxy() -> R {
     let daemon = fields[2].trim_start_matches("https://").to_owned();
     fields[2] = "https://host.invalid:7022";
     let far = fields.join(",");
-    let proxy = format!("http://127.0.0.1:{}", connect_proxy(daemon)?);
+    let proxy = format!("http://127.0.0.1:{}", connect_proxy(daemon, None)?);
     let dir = new_dir(&h, "sandboxed")?;
 
     let out = client(&dir, &["join", &far, "--proxy", "http://a\"b"])?;
@@ -303,6 +308,46 @@ fn join_through_a_proxy_keeps_the_proxy() -> R {
     assert!(config.contains(&format!("proxy = \"{proxy}\"")), "{config}");
     let out = client(&dir, &["whoami", "t"])?;
     assert!(out.status.success(), "{}", text(&out));
+    Ok(())
+}
+
+/// A sandbox whose proxy credentials change in every session: the config
+/// names the variable, never the value, and a refusal is reported at once.
+#[test]
+fn proxy_credentials_are_read_at_every_run() -> R {
+    let h = Harness::start()?;
+    let good = code(&h, &[])?;
+    let mut fields: Vec<_> = good.split(',').collect();
+    let daemon = fields[2].trim_start_matches("https://").to_owned();
+    fields[2] = "https://host.invalid:7022";
+    let far = fields.join(",");
+    // The proxy wants u2:p2.
+    let proxy = format!("http://127.0.0.1:{}", connect_proxy(daemon, Some("dTI6cDI="))?);
+    let dir = new_dir(&h, "rotating")?;
+    let run = |credentials: Option<&str>, args: &[&str]| -> Res<Output> {
+        let mut cmd = Command::new(YCH);
+        cmd.env("YCH_CONFIG", dir.join("config.toml")).env_remove("YCH_TOKEN").env_remove("T_PROXY").args(args);
+        if let Some(c) = credentials {
+            cmd.env("T_PROXY", c);
+        }
+        Ok(cmd.output()?)
+    };
+    let new = Some("http://u2:p2@other.invalid:8080");
+    let out = run(new, &["join", &far, "--proxy", &proxy, "--proxy-auth-env", "T_PROXY"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let config = std::fs::read_to_string(dir.join("config.toml"))?;
+    assert!(config.contains("proxy_auth_env = \"T_PROXY\"") && !config.contains("p2"), "{config}");
+    let out = run(new, &["whoami", "t"])?;
+    assert!(out.status.success(), "{}", text(&out));
+
+    let asked = Instant::now();
+    let out = run(Some("u1:synthpw"), &["whoami", "t"])?;
+    let said = text(&out);
+    assert!(!out.status.success() && said.contains("proxy authorization required"), "{said}");
+    assert!(!said.contains("synthpw"), "{said}");
+    assert!(asked.elapsed() < Duration::from_secs(20), "{:?}", asked.elapsed());
+    let out = run(None, &["whoami", "t"])?;
+    assert!(!out.status.success() && text(&out).contains("T_PROXY is not set"), "{}", text(&out));
     Ok(())
 }
 
