@@ -704,7 +704,14 @@ impl Client {
             && result.state != ych_proto::JobState::AwaitingInput
             && self.remaining() > Duration::from_secs(1)
         {
-            result = self.wait_once(&result.job.clone(), &view).await?;
+            match self.wait_once(&result.job.clone(), &view).await {
+                Ok(next) => result = next,
+                // The answer to the last poll came too late, over a slow link
+                // for instance. The job is known: report its last state, so
+                // that the caller waits again instead of seeing a failure.
+                Err(CallError::Transport(e)) if self.remaining().is_zero() && timed_out(&e) => break,
+                Err(e) => return Err(e),
+            }
         }
         Ok(result)
     }
@@ -712,6 +719,10 @@ impl Client {
     fn poll_ms(&self) -> u64 {
         self.remaining().min(MAX_POLL).as_millis() as u64
     }
+}
+
+fn timed_out(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<reqwest::Error>().is_some_and(reqwest::Error::is_timeout)
 }
 
 fn keep_pending_on_conflict(status: u16, body: &ErrorBody) -> bool {
@@ -1164,6 +1175,33 @@ mod tests {
         let got = client.wait_loop(first, None).await?;
         assert_eq!(got.state, ych_proto::JobState::AwaitingInput);
         assert!(started.elapsed() < Duration::from_secs(1));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// A known job stays known when the last poll gets no answer in time: the
+    /// caller sees `running` (exit 75) and waits again. Another failure, here
+    /// a refused connection, is still an error.
+    #[tokio::test]
+    async fn a_late_answer_to_the_last_poll_keeps_the_job() -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let dir = unique_temp_dir("late");
+        let first: JobResult = serde_json::from_value(serde_json::json!({
+            "job": "j1", "state": "running", "t": {"start": 1, "dur_ms": 0},
+            "cwd": "/", "session": "main", "untrusted": ["out.view"],
+            "out": {"stdout_bytes": 0, "stderr_bytes": 0, "lines": 0, "cursor": 0,
+                    "oldest_cursor": 0, "truncated": false, "view": ""}
+        }))?;
+        // Connections are accepted by the system, but nobody answers.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let cfg = config_for(&dir, &format!("https://{}", silent.local_addr()?))?;
+        let client = Client::new(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3))?;
+        let got = client.wait_loop(first.clone(), None).await?;
+        assert_eq!((got.job.as_str(), got.state), ("j1", ych_proto::JobState::Running));
+
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port(); // closed after drop
+        let cfg = config_for(&dir, &format!("https://127.0.0.1:{port}"))?;
+        let client = Client::new(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3))?;
+        assert!(client.wait_loop(first, None).await.is_err());
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
