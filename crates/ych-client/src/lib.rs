@@ -73,6 +73,11 @@ pub struct HostEntry {
     pub host_id: Option<String>,
     #[serde(default)]
     pub proxy: Option<String>,
+    /// Environment variable with the user name and password for `proxy`, read
+    /// at every run: a proxy URL or `user:password`, escaped as in a URL. For
+    /// sandboxes that get new credentials in each session.
+    #[serde(default)]
+    pub proxy_auth_env: Option<String>,
     /// File with this host's bearer token, relative to the config file
     /// (written by `ych join`). Wins over `YCH_TOKEN`; bearer mode only.
     #[serde(default)]
@@ -96,6 +101,15 @@ impl HostEntry {
     /// True when this host uses bearer authentication (no pinned `fp` and no `relay`).
     pub fn is_bearer(&self) -> bool {
         self.fp.is_empty() && self.relay.is_none()
+    }
+
+    /// `proxy` with the credentials that `proxy_auth_env` names.
+    pub fn proxy_url(&self) -> Result<Option<String>> {
+        let Some(name) = &self.proxy_auth_env else { return Ok(self.proxy.clone()) };
+        let proxy = self.proxy.as_deref().context("proxy_auth_env needs proxy")?;
+        let value = std::env::var(name).ok().filter(|v| !v.is_empty());
+        let value = value.with_context(|| format!("proxy_auth_env: the variable {name} is not set"))?;
+        with_credentials(proxy, &value).with_context(|| format!("proxy_auth_env {name}")).map(Some)
     }
 
     /// Resolve the client role token for a relay host from `relay_token_file`,
@@ -247,6 +261,21 @@ fn url_has_userinfo(url: &str) -> bool {
     rest.split(['/', '?', '#']).next().unwrap_or("").contains('@')
 }
 
+/// Put the credentials from `source`, a proxy URL or `user:password`, into
+/// `proxy`. Errors never show either.
+fn with_credentials(proxy: &str, source: &str) -> Result<String> {
+    ensure!(!url_has_userinfo(proxy), "the proxy URL already has a user name");
+    let info = match source.split_once("://") {
+        Some((_, rest)) => {
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+            authority.rsplit_once('@').context("the URL in that variable has no user name")?.0
+        }
+        None => source.rsplit_once('@').map_or(source, |(info, _)| info),
+    };
+    let (scheme, rest) = proxy.split_once("://").unwrap_or(("http", proxy));
+    Ok(format!("{scheme}://{info}@{rest}"))
+}
+
 /// Parse a host URL exactly as requests will (reqwest's WHATWG parser) and
 /// reject user info: reqwest would turn `user:pass@` into a Basic
 /// Authorization header, which neither mode may send (spec §6). The parser
@@ -294,6 +323,7 @@ impl Client {
         token: Option<String>,
     ) -> Result<Self> {
         let entry = cfg.hosts.get(host).ok_or_else(|| anyhow!("unknown host {host:?} (not in config)"))?;
+        let proxy = entry.proxy_url().with_context(|| format!("host {host:?}"))?;
         let mut relay_bridge: Option<relay::RelayBridge> = None;
         let (builder, bearer_token, base, cache_url) = if let Some(relay_url) = &entry.relay {
             let parsed_relay = ych_relay::validate_relay_url(relay_url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
@@ -313,11 +343,8 @@ impl Client {
                 // Ready wait is capped by the call budget; leave a little for TLS.
                 let tls_slop = Duration::from_secs(2).min(budget / 4);
                 dial.ready_timeout = dial.ready_timeout.min(budget.saturating_sub(tls_slop));
-                dial.proxy = entry
-                    .proxy
-                    .clone()
-                    .filter(|p| !p.trim().is_empty())
-                    .or_else(|| ych_relay::ambient_proxy(relay_url));
+                dial.proxy =
+                    proxy.clone().filter(|p| !p.trim().is_empty()).or_else(|| ych_relay::ambient_proxy(relay_url));
                 dial
             };
             // reqwest connect covers local accept + relay ready wait + tunnel TLS,
@@ -371,7 +398,7 @@ impl Client {
                     builder = builder.tls_certs_merge(certs);
                 }
             }
-            builder = match &entry.proxy {
+            builder = match &proxy {
                 Some(p) => builder.proxy(reqwest::Proxy::all(p).map_err(|_| bad_proxy("proxy", p))?),
                 // Never send loopback URLs to ambient HTTP_PROXY/HTTPS_PROXY
                 // even when NO_PROXY is unset (a proxy cannot reach local loopback).
@@ -418,7 +445,7 @@ impl Client {
                 .connect_timeout(Duration::from_secs(10))
                 .https_only(true)
                 .redirect(reqwest::redirect::Policy::none());
-            builder = match &entry.proxy {
+            builder = match &proxy {
                 Some(p) => builder.proxy(reqwest::Proxy::all(p).map_err(|_| bad_proxy("proxy", p))?),
                 None => builder.no_proxy(),
             };
@@ -597,7 +624,7 @@ impl Client {
             }
             let Err(CallError::Transport(ref error)) = result else { return result };
             let Some(e) = error.downcast_ref::<reqwest::Error>() else { return result };
-            if is_pin_failure(e) || e.is_builder() || self.remaining() <= Duration::from_secs(2) {
+            if is_pin_failure(e) || proxy_refused(e) || e.is_builder() || self.remaining() <= Duration::from_secs(2) {
                 return result;
             }
             if e.is_connect() {
@@ -735,6 +762,19 @@ fn keep_pending_on_conflict(status: u16, body: &ErrorBody) -> bool {
 
 fn is_pin_failure(e: &reqwest::Error) -> bool {
     format!("{e:?}").contains("fingerprint mismatch")
+}
+
+/// The proxy answered 407: other credentials are needed, not another attempt.
+/// The text is hyper-util's (`TunnelError`); a test in `ych-cli` pins it.
+fn proxy_refused(e: &reqwest::Error) -> bool {
+    let mut next = std::error::Error::source(e);
+    while let Some(cause) = next {
+        if cause.to_string().ends_with("proxy authorization required") {
+            return true;
+        }
+        next = cause.source();
+    }
+    false
 }
 
 async fn decode<R: DeserializeOwned>(resp: reqwest::Response) -> Result<R, CallError> {
@@ -1112,6 +1152,20 @@ mod tests {
             assert!(!err.root_cause().to_string().contains(secret), "bearer={bearer}: {err:#}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_credentials_come_from_a_url_or_a_pair() -> Result<()> {
+        let proxy = "http://proxy.example:3130";
+        for source in ["http://u:p%40w@other.example:8080/", "u:p%40w@other.example:8080", "u:p%40w"] {
+            assert_eq!(with_credentials(proxy, source)?, "http://u:p%40w@proxy.example:3130", "{source}");
+        }
+        assert_eq!(with_credentials("proxy.example:3130", "u:p")?, "http://u:p@proxy.example:3130");
+        assert_eq!(with_credentials("socks5h://127.0.0.1:1055", "u:p")?, "socks5h://u:p@127.0.0.1:1055");
+        assert!(with_credentials(proxy, "http://other.example:8080").is_err());
+        let err = with_credentials("http://a:synthpw1@proxy.example", "u:synthpw2").err().context("accepted")?;
+        assert!(!format!("{err:?}").contains("synthpw"), "{err:?}");
         Ok(())
     }
 

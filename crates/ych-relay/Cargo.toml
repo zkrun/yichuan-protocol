@@ -17,7 +17,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "stream"] }
 toml = "1.2.3"
 url = "2.5"
-ych-auth = { version = "0.4.0", path = "../ych-auth" }
+ych-auth = { version = "0.4.1", path = "../ych-auth" }
 
 [lints]
 workspace = true

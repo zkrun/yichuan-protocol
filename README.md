@@ -56,7 +56,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.4.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.4.1. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
@@ -273,7 +273,8 @@ EOF
 ```
 
 If an agent's sandbox reaches the tailnet only through a proxy, join with
-`ych join CODE --proxy http://HOST:PORT` (or `socks5h://HOST:PORT`; newer than v0.4.0). For a
+`ych join CODE --proxy http://HOST:PORT` (or `socks5h://HOST:PORT`; from v0.4.1). If the
+proxy's credentials change, name the variable that holds them: `--proxy-auth-env HTTPS_PROXY`. For a
 host that is already connected, for example over Tailscale userspace networking, add
 `proxy = "socks5h://localhost:1055"` to the host entry and optionally
 `preconnect = "<command that restarts tailscaled>"` at the top level.
