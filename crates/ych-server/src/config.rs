@@ -1,5 +1,6 @@
 //! Daemon configuration (`daemon.toml`).
 
+use std::fmt;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +19,11 @@ pub struct DaemonConfig {
     pub key: PathBuf,
     /// `SHA256:... name=... role=...` per line.
     pub authorized_clients: PathBuf,
+    #[serde(default)]
     pub listen: Vec<Listen>,
+    /// Optional outbound WSS pairing relays (P6, design §2.7).
+    #[serde(default)]
+    pub relay: Vec<RelayConfig>,
     /// Executable used for `shim` (defaults to the running binary).
     #[serde(default)]
     pub shim_exe: Option<PathBuf>,
@@ -28,6 +33,57 @@ pub struct DaemonConfig {
     /// Bearer token hashes (spec §6.6). Default: `tokens` next to daemon.toml.
     #[serde(default)]
     pub tokens: Option<PathBuf>,
+}
+
+/// Outbound relay target for key-mode end-to-end mTLS over a WSS pairing relay.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayConfig {
+    pub url: String,
+    #[serde(default)]
+    pub token: Option<String>,
+    #[serde(default)]
+    pub token_file: Option<PathBuf>,
+    #[serde(default)]
+    pub room: Option<String>,
+    /// Number of waiting host connections kept ready on this relay (1..=16, default 2).
+    #[serde(default = "default_relay_standby")]
+    pub standby: usize,
+}
+
+impl fmt::Debug for RelayConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RelayConfig")
+            .field("url", &self.url)
+            .field("room", &self.room)
+            .field("standby", &self.standby)
+            .finish_non_exhaustive()
+    }
+}
+
+fn default_relay_standby() -> usize {
+    2
+}
+
+impl RelayConfig {
+    /// Load the host role token from `token` or `token_file`.
+    pub fn resolve_token(&self) -> Result<String> {
+        let raw = match (&self.token, &self.token_file) {
+            (Some(t), None) => t.clone(),
+            (None, Some(path)) => {
+                std::fs::read_to_string(path).with_context(|| format!("read relay token {}", path.display()))?
+            }
+            _ => anyhow::bail!("relay {}: specify either token or token_file", self.url),
+        };
+        let trimmed = raw.trim();
+        anyhow::ensure!(!trimmed.is_empty(), "relay {}: token must not be empty", self.url);
+        anyhow::ensure!(
+            !trimmed.bytes().any(|b| b.is_ascii_whitespace()),
+            "relay {}: token must not contain whitespace",
+            self.url
+        );
+        Ok(trimmed.to_owned())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -78,6 +134,7 @@ impl DaemonConfig {
             .into_iter()
             .chain(cfg.shim_exe.iter_mut())
             .chain(cfg.tokens.iter_mut())
+            .chain(cfg.relay.iter_mut().filter_map(|r| r.token_file.as_mut()))
         {
             if p.is_relative() {
                 *p = base.join(&*p);
@@ -86,9 +143,12 @@ impl DaemonConfig {
         Ok(cfg)
     }
 
-    /// Validate listener constraints (spec §5.2, §6.6).
+    /// Validate listener and relay constraints (spec §5.2, §6.6, P6).
     pub fn validate(&self) -> Result<()> {
-        anyhow::ensure!(!self.listen.is_empty(), "at least one listener is required");
+        anyhow::ensure!(
+            !self.listen.is_empty() || !self.relay.is_empty(),
+            "at least one listener or relay is required"
+        );
         for listen in &self.listen {
             if !listen.use_tls() {
                 anyhow::ensure!(
@@ -102,6 +162,24 @@ impl DaemonConfig {
                     listen.addr
                 );
             }
+        }
+        for relay in &self.relay {
+            ych_relay::validate_relay_url(&relay.url)?;
+            anyhow::ensure!(
+                relay.token.is_some() != relay.token_file.is_some(),
+                "relay {}: specify either token or token_file",
+                relay.url
+            );
+            if let Some(tok) = &relay.token {
+                let trimmed = tok.trim();
+                anyhow::ensure!(!trimmed.is_empty(), "relay {}: token must not be empty", relay.url);
+                anyhow::ensure!(
+                    !trimmed.bytes().any(|b| b.is_ascii_whitespace()),
+                    "relay {}: token must not contain whitespace",
+                    relay.url
+                );
+            }
+            anyhow::ensure!((1..=16).contains(&relay.standby), "relay {}: standby must be between 1 and 16", relay.url);
         }
         Ok(())
     }
@@ -128,28 +206,53 @@ mod tests {
         res
     }
 
-    fn base_toml(listen: &str) -> String {
+    fn base_toml(extra: &str) -> String {
         format!(
-            "name = \"t\"\nstate_dir = \"state\"\ncert = \"c.pem\"\nkey = \"k.pem\"\n\
-             authorized_clients = \"ac\"\n{listen}"
+            "name = 't'\nstate_dir = 'state'\ncert = 'c.pem'\nkey = 'k.pem'\n             authorized_clients = 'ac'\n{extra}"
         )
     }
 
     #[test]
     fn plain_http_only_for_loopback_bearer() -> Result<()> {
-        let ok_v4 = load_toml(&base_toml("[[listen]]\naddr = \"127.0.0.1:7023\"\nauth = \"bearer\"\ntls = false\n"))?;
+        let ok_v4 = load_toml(&base_toml("[[listen]]\naddr = '127.0.0.1:7023'\nauth = 'bearer'\ntls = false\n"))?;
         assert!(!ok_v4.listen[0].use_tls());
         assert!(ok_v4.tokens_path().ends_with("tokens"));
 
-        assert!(load_toml(&base_toml("[[listen]]\naddr = \"[::1]:7023\"\nauth = \"bearer\"\ntls = false\n")).is_ok());
-        assert!(load_toml(&base_toml("[[listen]]\naddr = \"0.0.0.0:7023\"\nauth = \"bearer\"\n")).is_ok());
+        assert!(load_toml(&base_toml("[[listen]]\naddr = '[::1]:7023'\nauth = 'bearer'\ntls = false\n")).is_ok());
+        assert!(load_toml(&base_toml("[[listen]]\naddr = '0.0.0.0:7023'\nauth = 'bearer'\n")).is_ok());
 
         for bad in [
-            "[[listen]]\naddr = \"0.0.0.0:7023\"\nauth = \"bearer\"\ntls = false\n",
-            "[[listen]]\naddr = \"[::]:7023\"\nauth = \"bearer\"\ntls = false\n",
-            "[[listen]]\naddr = \"192.0.2.1:7023\"\nauth = \"bearer\"\ntls = false\n",
-            "[[listen]]\naddr = \"127.0.0.1:7022\"\nauth = \"key\"\ntls = false\n",
-            "[[listen]]\naddr = \"[::1]:7022\"\ntls = false\n",
+            "[[listen]]\naddr = '0.0.0.0:7023'\nauth = 'bearer'\ntls = false\n",
+            "[[listen]]\naddr = '[::]:7023'\nauth = 'bearer'\ntls = false\n",
+            "[[listen]]\naddr = '192.0.2.1:7023'\nauth = 'bearer'\ntls = false\n",
+            "[[listen]]\naddr = '127.0.0.1:7022'\nauth = 'key'\ntls = false\n",
+            "[[listen]]\naddr = '[::1]:7022'\ntls = false\n",
+        ] {
+            assert!(load_toml(&base_toml(bad)).is_err(), "expected failure for:\n{bad}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn relay_only_and_validation() -> Result<()> {
+        let ok = load_toml(&base_toml(
+            "[[relay]]\nurl = 'wss://relay.example.com/v1/relay'\ntoken = 'host-tok'\nroom = 'home'\n",
+        ))?;
+        assert!(ok.listen.is_empty());
+        assert_eq!(ok.relay.len(), 1);
+        assert_eq!(ok.relay[0].standby, 2);
+
+        let ok_loopback_ws =
+            load_toml(&base_toml("[[relay]]\nurl = 'ws://127.0.0.1:7024/v1/relay'\ntoken_file = 'relay.tok'\n"))?;
+        assert!(ok_loopback_ws.relay[0].token_file.as_ref().is_some_and(|p| p.ends_with("relay.tok")));
+
+        for bad in [
+            "",
+            "[[relay]]\nurl = 'ws://relay.example.com/v1/relay'\ntoken = 'host-tok'\n",
+            "[[relay]]\nurl = 'wss://relay.example.com/v1/relay'\n",
+            "[[relay]]\nurl = 'wss://relay.example.com/v1/relay'\ntoken = 'a'\ntoken_file = 'b'\n",
+            "[[relay]]\nurl = 'wss://relay.example.com/v1/relay'\ntoken = 'a'\nstandby = 0\n",
+            "[[relay]]\nurl = 'wss://relay.example.com/v1/relay'\ntoken = 'a'\nstandby = 17\n",
         ] {
             assert!(load_toml(&base_toml(bad)).is_err(), "expected failure for:\n{bad}");
         }

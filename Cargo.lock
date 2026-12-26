@@ -2224,6 +2224,7 @@ dependencies = [
  "ych-auth",
  "ych-platform",
  "ych-proto",
+ "ych-relay",
  "ych-text",
 ]
 
