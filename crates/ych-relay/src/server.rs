@@ -143,13 +143,15 @@ impl RelayServer {
         self.run_until(shutdown_signal()).await
     }
 
-    /// Run the accept loop until `shutdown` resolves.
+    /// Run the accept loop until `shutdown` resolves, closing active connections on exit.
     pub async fn run_until<F>(self, shutdown: F) -> Result<()>
     where
         F: Future<Output = ()>,
     {
         tokio::pin!(shutdown);
+        let mut tasks = tokio::task::JoinSet::new();
         loop {
+            while tasks.try_join_next().is_some() {}
             tokio::select! {
                 _ = &mut shutdown => break,
                 accepted = self.listener.accept() => {
@@ -168,12 +170,14 @@ impl RelayServer {
                     };
                     let tls = self.tls.clone();
                     let state = Arc::clone(&self.state);
-                    tokio::spawn(async move {
+                    tasks.spawn(async move {
                         handle_connection(tcp, tls, state, permit).await;
                     });
                 }
             }
         }
+        drop(self.listener);
+        tasks.shutdown().await;
         Ok(())
     }
 }

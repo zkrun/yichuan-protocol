@@ -12,7 +12,20 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Connecting to a host", &["join", "enroll", "hosts", "whoami", "hello", "doctor"]),
     (
         "On the host itself",
-        &["up", "pair", "clients", "revoke", "uninstall", "secret", "token", "lockdown", "panic", "unlock", "daemon"],
+        &[
+            "up",
+            "pair",
+            "clients",
+            "revoke",
+            "uninstall",
+            "secret",
+            "token",
+            "lockdown",
+            "panic",
+            "unlock",
+            "daemon",
+            "relay",
+        ],
     ),
     ("Other", &["guide", "schema", "call", "keygen", "fp"]),
 ];

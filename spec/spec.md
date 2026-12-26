@@ -1809,8 +1809,42 @@ characters with `…`); `job_state` the job's state for job conditions;
 `permission`, `too_large`, `encoding`, `not_file` when the last probe could
 not complete.
 
+## 20. WSS pairing relay (P6)
+
+When neither host nor client can accept inbound connections directly, both
+MAY connect outbound to a thin WebSocket pairing relay (`ych relay`), which
+can sit behind an HTTP reverse proxy (such as Caddy or Cloudflare) or terminate
+TLS itself.
+
+- **Endpoint & headers.** Clients and hosts upgrade to WebSocket at `/v1/relay`
+  (or `/`) presenting:
+  - `Authorization: Bearer <token>` — room- and role-scoped token (verified in
+    constant time against SHA-256 digests).
+  - `X-Ych-Role: host | client` — MUST match the token's role (`403` on mismatch).
+  - `X-Ych-Room: <name>` (optional) — when present, MUST match the token's room
+    (`403` on mismatch).
+  Unknown or missing tokens are rejected with `401`.
+- **Pairing & framing.** Within a room, the relay pairs waiting hosts and
+  clients in FIFO order, sends the text frame `{"ready":true}` to both peers,
+  and transparently forwards binary frames bidirectionally while sending
+  periodic WebSocket `Ping` frames (default 20 s). Waiting and active
+  connections are bounded by configurable timeouts and connection/queue limits.
+- **End-to-end security.** The byte stream carried inside WebSocket binary
+  frames MUST run key-mode TLS 1.3 mTLS (§5.2, §6.4): the client pins the
+  host's Ed25519 certificate fingerprint and presents its own Ed25519 client
+  certificate checked against `authorized_clients`. The relay only forwards
+  ciphertext and cannot inspect or forge `ych/1` requests.
+- **Configuration.**
+  - Host (`daemon.toml`): optional `[[relay]]` entries (`url`, `token` or
+    `token_file`, optional `room`, optional `standby` 1..=16 defaulting to 2).
+    A daemon MAY run with `[[relay]]` only (no `[[listen]]`).
+  - Client (`config.toml`): optional `relay`, `relay_token` / `relay_token_file`
+    (or `YCH_RELAY_TOKEN`), and `relay_room` on `[hosts.<name>]`; `fp`, `cert`
+    and `key` are required. Plain `ws://` is permitted only on loopback; all
+    other relay URLs MUST use `wss://`.
+
 ## 99. Not yet specified
 
-`exec` snapshots (P5), journal, CAS and key retention (P5), relay.
+`exec` snapshots (P5), journal, CAS and key retention (P5).
 Terminal jobs without tmux, adopting tmux panes the user
 opened, per-host prompt patterns. See `docs/design/规范大纲.md`.

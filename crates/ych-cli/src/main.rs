@@ -109,6 +109,34 @@ struct DaemonArgs {
     task: bool,
 }
 
+#[derive(clap::Args, Debug)]
+struct RelayArgs {
+    /// Relay config TOML (rooms, limits, timeouts, optional TLS)
+    #[arg(value_name = "RELAY_TOML")]
+    relay_toml: Option<PathBuf>,
+    /// Listen address for single-room CLI mode (default: 127.0.0.1:7024)
+    #[arg(long)]
+    listen: Option<std::net::SocketAddr>,
+    /// Room name for single-room CLI mode (default: default)
+    #[arg(long)]
+    room: Option<String>,
+    /// Host role token for single-room CLI mode (or YCH_RELAY_HOST_TOKEN)
+    #[arg(long, env = "YCH_RELAY_HOST_TOKEN", hide_env_values = true)]
+    host_token: Option<String>,
+    /// Client role token for single-room CLI mode (or YCH_RELAY_CLIENT_TOKEN)
+    #[arg(long, env = "YCH_RELAY_CLIENT_TOKEN", hide_env_values = true)]
+    client_token: Option<String>,
+    /// Optional TLS certificate PEM (omit when behind Caddy/Cloudflare)
+    #[arg(long)]
+    cert: Option<PathBuf>,
+    /// Optional TLS private key PEM (omit when behind Caddy/Cloudflare)
+    #[arg(long)]
+    key: Option<PathBuf>,
+    /// Maximum concurrent WebSocket connections (default: 256)
+    #[arg(long)]
+    max_connections: Option<usize>,
+}
+
 #[derive(Subcommand, Debug)]
 enum Cmd {
     /// Provision a secret interactively on this host
@@ -180,6 +208,8 @@ enum Cmd {
     Fp { cert: PathBuf },
     /// Run the daemon (host side): ych daemon DAEMON_TOML or --daemon-config PATH
     Daemon(DaemonArgs),
+    /// Run a WSS pairing relay for outbound host and client connections
+    Relay(RelayArgs),
     /// Refuse commands from clients until `ych unlock`; running jobs go on
     Lockdown {
         /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
@@ -1030,6 +1060,52 @@ async fn run(cli: Cli) -> Result<u8> {
             let pem = std::fs::read_to_string(cert)?;
             let id = ych_auth::Identity { cert_pem: pem, key_pem: String::new() };
             outln!("{}", id.fingerprint()?);
+            Ok(0)
+        }
+        Cmd::Relay(args) => {
+            let cfg = if let Some(path) = &args.relay_toml {
+                ensure!(
+                    args.host_token.is_none() && args.client_token.is_none() && args.listen.is_none(),
+                    "pass either RELAY_TOML or CLI flags (--listen/--host-token/--client-token), not both"
+                );
+                ych_relay::RelayServerConfig::load(path)?
+            } else {
+                let host_token = args
+                    .host_token
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| anyhow!("pass RELAY_TOML or --host-token / YCH_RELAY_HOST_TOKEN"))?;
+                let client_token = args
+                    .client_token
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| anyhow!("pass RELAY_TOML or --client-token / YCH_RELAY_CLIENT_TOKEN"))?;
+                let listen = args.listen.unwrap_or_else(|| std::net::SocketAddr::from(([127, 0, 0, 1], 7024)));
+                let room = args.room.clone().unwrap_or_else(|| "default".to_owned());
+                let cfg = ych_relay::RelayServerConfig {
+                    listen,
+                    cert: args.cert.clone(),
+                    key: args.key.clone(),
+                    rooms: vec![ych_relay::RoomConfig {
+                        name: room,
+                        host_token: Some(host_token),
+                        host_token_sha256: None,
+                        client_token: Some(client_token),
+                        client_token_sha256: None,
+                    }],
+                    max_connections: args.max_connections.unwrap_or(256),
+                    max_waiting_hosts_per_room: 16,
+                    max_waiting_clients_per_room: 32,
+                    ping_interval_s: 20,
+                    host_wait_timeout_s: 300,
+                    client_wait_timeout_s: 30,
+                    idle_timeout_s: 120,
+                };
+                cfg.validate()?;
+                cfg
+            };
+            let server = ych_relay::RelayServer::bind(cfg).await?;
+            server.run().await?;
             Ok(0)
         }
         Cmd::Daemon(args) => {

@@ -13,6 +13,7 @@ ych-auth = { version = "0.3.0", path = "../ych-auth" }
 ych-client = { version = "0.3.0", path = "../ych-client" }
 ych-platform = { version = "0.3.0", path = "../ych-platform" }
 ych-proto = { version = "0.3.0", path = "../ych-proto" }
+ych-relay = { version = "0.3.0", path = "../ych-relay" }
 ych-server = { version = "0.3.0", path = "../ych-server" }
 
 [lints]
