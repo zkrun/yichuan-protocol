@@ -1662,14 +1662,23 @@ fn enroll_localhost_idempotent() -> Result<(), Box<dyn std::error::Error>> {
 
 /// Both language versions carry the same rules in the same order.
 #[test]
-fn agent_guide_smoke() {
+fn agent_guide_smoke() -> R {
     let en = include_str!("../../../docs/AGENT.md");
     let zh = include_str!("../../../docs/AGENT.zh-CN.md");
     assert_eq!(en.lines().count(), zh.lines().count(), "the two guides must have the same rules");
     for guide in [en, zh] {
-        assert!(guide.lines().count() <= 40, "P1b-11: keep the guide within 40 lines");
-        for line in guide.lines() {
-            assert!(line.starts_with("- "), "expected one rule per line: {line}");
+        // The shortest usage comes first, then the rules under a few headings.
+        let start = guide.find("```sh\n").ok_or("no example")?;
+        let rules = guide.find("\n## ").ok_or("no headings")?;
+        assert!(start < rules, "the example comes before the rules");
+        for want in ["ych x HOST -- ", "ych sh HOST <<'EOF'", "ych wait HOST JOB", "ych out HOST JOB ", "ych jobs HOST"]
+        {
+            assert!(guide[start..rules].contains(want), "{want:?} missing in the example");
+        }
+        assert!(guide.lines().filter(|line| line.starts_with("- ")).count() <= 40, "keep the guide within 40 rules");
+        for line in guide[rules..].lines() {
+            let known = line.is_empty() || line.starts_with("## ") || line.starts_with("- ");
+            assert!(known, "expected one rule per line: {line}");
         }
         // P2-11: searching happens on the host (job.lines), not on saved copies.
         assert!(!guide.contains("grep -n"), "search with ych out --grep, not a local grep");
@@ -1716,6 +1725,7 @@ fn agent_guide_smoke() {
             assert!(guide.lines().any(|line| terms.iter().all(|term| line.contains(term))), "missing rule: {terms:?}");
         }
     }
+    Ok(())
 }
 
 /// P1b-05 (spec §12.2). Own harness module to avoid clashing helpers.

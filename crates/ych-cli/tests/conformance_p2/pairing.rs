@@ -152,6 +152,8 @@ fn pair_prints_a_letter_for_the_agent() -> R {
     ] {
         assert_eq!(String::from_utf8(client(&dir, args)?.stdout)?, file);
     }
+    let help = String::from_utf8(client(&dir, &["--help"])?.stdout)?;
+    assert!(help.contains("Everyday commands:\n  x  "), "{help}");
     Ok(())
 }
 
