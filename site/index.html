@@ -46,7 +46,19 @@
     </div>
   </section>
 
-  <ol class="road wrap">
+</div>
+
+<main id="main">
+
+<section id="run" class="wrap">
+  <ol class="road">
+    <li class="intro-stop">
+      <div class="stop">
+        <h2>同一个作业，接着等</h2>
+        <p class="lead">AI agent 的一次工具调用通常只有 60 到 120 秒，这次测试要跑将近 7 分钟。一路换了五次调用，中间还断了一次线，作业始终是 j7。</p>
+        <p class="key"><span class="k-job">作业</span><span class="k-call">调用</span><span class="k-cut">断线</span></p>
+      </div>
+    </li>
     <li class="depart">
       <time>0:00</time>
       <i class="rail" aria-hidden="true"><i class="seg"></i></i>
@@ -54,21 +66,6 @@
 <pre tabindex="0" aria-label="发起作业的终端示例"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
 ● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
 → still running, keep waiting: ych wait demo j7</code></pre>
-      </div>
-    </li>
-  </ol>
-</div>
-
-<main id="main">
-
-<section id="run" class="wrap">
-  <ol class="road" start="2">
-    <li class="intro-stop">
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <h2>同一个作业，接着等</h2>
-        <p class="lead">AI agent 的一次工具调用通常只有 60 到 120 秒，这次测试要跑将近 7 分钟。一路换了五次调用，中间还断了一次线，作业始终是 j7。</p>
-        <p class="key"><span class="k-job">作业</span><span class="k-call">调用</span><span class="k-cut">断线</span></p>
       </div>
     </li>
     <li>
@@ -113,7 +110,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </section>
 
 <section id="ssh" class="band">
-<div class="wrap">
+<div class="wrap on-line">
   <h2>和 SSH、Tailscale 有什么不同</h2>
   <p class="lead">Tailscale 让机器连得上，SSH 让人登录进去，驿传替 agent 守着任务。短命令用 SSH 就够，任务一长、连接一断，差别就出来了。</p>
 
@@ -153,12 +150,12 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </div>
 </section>
 
-<section id="handles" class="wrap">
+<section id="handles" class="wrap on-line">
   <h2>还管这些事</h2>
   <div class="feats">
-    <article class="wide">
-<pre class="spec" tabindex="0" aria-label="程序等待回答的终端示例"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
-● demo j8 <em>awaiting_input</em> 3.2s cwd=/home/demo/app  …
+    <article>
+<pre class="spec sheet" tabindex="0" aria-label="程序等待回答的终端示例"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
+● demo j8 <em>awaiting_input</em> 3.2s  …
 ⌨ waiting for input (Confirm, silent for 0.8s)
 <span class="ask">Deploy to production? [y/N]</span>
 
@@ -177,14 +174,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <p>在主机一侧等端口、URL、文件或某行输出，不必写 <code>sleep</code> 循环。</p>
     </article>
     <article>
-<pre class="spec letter" tabindex="0" aria-label="脱敏后的配置文件示例"><code>DB_HOST=127.0.0.1
+<pre class="spec sheet masked" tabindex="0" aria-label="脱敏后的配置文件示例"><code>DB_HOST=127.0.0.1
 DB_USER=app
 DB_PASSWORD=<b>[REDACTED:3fa1]</b>
 API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
       <h3>密码混进输出</h3>
       <p>识别到的秘密换成占位符。改配置文件时占位符可以原样写回，由主机还原成真实值。</p>
     </article>
-    <article class="wide">
+    <article>
       <div class="spec sheet edit">
         <p class="file"><span>site.conf</span><span>改动 42</span></p>
 <pre tabindex="0" aria-label="一处改动和它的撤销"><code>  server {
@@ -200,7 +197,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
   </div>
 </section>
 
-<section id="connect" class="wrap">
+<section id="connect" class="wrap on-line">
   <h2>两种接入方式</h2>
   <p class="lead">操作完全一样，区别在谁拿着凭证、谁看得到内容。</p>
   <div class="ways">
@@ -229,12 +226,14 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 
 <section id="start" class="field finish">
 <div class="wrap">
+  <div class="on-line last-leg">
   <h2>交给 agent 来装</h2>
   <p class="lead">在主机上运行一条命令，它会装好服务，打印一封信。把信原样发给 agent，剩下的它自己来。不用给它 SSH 密钥。</p>
   <div class="byhand">
     <h3>在主机上</h3>
 <pre tabindex="0" aria-label="在主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
+  </div>
   </div>
   <div class="send">
     <div>

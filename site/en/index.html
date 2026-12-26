@@ -46,7 +46,19 @@
     </div>
   </section>
 
-  <ol class="road wrap">
+</div>
+
+<main id="main">
+
+<section id="run" class="wrap">
+  <ol class="road">
+    <li class="intro-stop">
+      <div class="stop">
+        <h2>One job, five calls</h2>
+        <p class="lead">An agent’s tool call usually gets 60 to 120 seconds. This test run needs almost seven minutes. It took five calls, one of which lost its connection, and it was job j7 all the way.</p>
+        <p class="key"><span class="k-job">Job</span><span class="k-call">Call</span><span class="k-cut">Disconnected</span></p>
+      </div>
+    </li>
     <li class="depart">
       <time>0:00</time>
       <i class="rail" aria-hidden="true"><i class="seg"></i></i>
@@ -54,21 +66,6 @@
 <pre tabindex="0" aria-label="Terminal: starting a job"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
 ● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
 → still running, keep waiting: ych wait demo j7</code></pre>
-      </div>
-    </li>
-  </ol>
-</div>
-
-<main id="main">
-
-<section id="run" class="wrap">
-  <ol class="road" start="2">
-    <li class="intro-stop">
-      <i class="rail" aria-hidden="true"></i>
-      <div class="stop">
-        <h2>One job, five calls</h2>
-        <p class="lead">An agent’s tool call usually gets 60 to 120 seconds. This test run needs almost seven minutes. It took five calls, one of which lost its connection, and it was job j7 all the way.</p>
-        <p class="key"><span class="k-job">Job</span><span class="k-call">Call</span><span class="k-cut">Disconnected</span></p>
       </div>
     </li>
     <li>
@@ -113,7 +110,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </section>
 
 <section id="ssh" class="band">
-<div class="wrap">
+<div class="wrap on-line">
   <h2>How it differs from SSH and Tailscale</h2>
   <p class="lead">Tailscale connects the machines, SSH logs you in, and Yichuan looks after the task. SSH is fine for short commands. The gap shows once a task runs long or a connection drops.</p>
 
@@ -153,12 +150,12 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </div>
 </section>
 
-<section id="handles" class="wrap">
+<section id="handles" class="wrap on-line">
   <h2>What else it takes care of</h2>
   <div class="feats">
-    <article class="wide">
-<pre class="spec" tabindex="0" aria-label="Terminal: answering a prompt"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
-● demo j8 <em>awaiting_input</em> 3.2s cwd=/home/demo/app  …
+    <article>
+<pre class="spec sheet" tabindex="0" aria-label="Terminal: answering a prompt"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
+● demo j8 <em>awaiting_input</em> 3.2s  …
 ⌨ waiting for input (Confirm, silent for 0.8s)
 <span class="ask">Deploy to production? [y/N]</span>
 
@@ -177,14 +174,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <p>Wait on the host for a port, URL, file or line of output. No <code>sleep</code> loops.</p>
     </article>
     <article>
-<pre class="spec letter" tabindex="0" aria-label="A config file with secrets redacted"><code>DB_HOST=127.0.0.1
+<pre class="spec sheet masked" tabindex="0" aria-label="A config file with secrets redacted"><code>DB_HOST=127.0.0.1
 DB_USER=app
 DB_PASSWORD=<b>[REDACTED:3fa1]</b>
 API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
       <h3>A password slips into output</h3>
       <p>Recognised secrets become placeholders. Write them back unchanged when editing a config file, and the host fills in the real values.</p>
     </article>
-    <article class="wide">
+    <article>
       <div class="spec sheet edit">
         <p class="file"><span>site.conf</span><span>change 42</span></p>
 <pre tabindex="0" aria-label="A change and its undo"><code>  server {
@@ -200,7 +197,7 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
   </div>
 </section>
 
-<section id="connect" class="wrap">
+<section id="connect" class="wrap on-line">
   <h2>Two ways to connect</h2>
   <p class="lead">The operations are the same. What differs is who holds the credentials and who can see the content.</p>
   <div class="ways">
@@ -229,12 +226,14 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 
 <section id="start" class="field finish">
 <div class="wrap">
+  <div class="on-line last-leg">
   <h2>Let your agent set it up</h2>
   <p class="lead">Run one command on the host. It installs the service and prints a letter. Send the letter to your agent, and it does the rest. No SSH key needed.</p>
   <div class="byhand">
     <h3>On the host</h3>
 <pre tabindex="0" aria-label="Commands to run on the host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
+  </div>
   </div>
   <div class="send">
     <div>
