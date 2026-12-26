@@ -214,12 +214,14 @@ host can do the first three.
    `0` means that it is installed. After any other number, run the script directly in an
    administrator PowerShell to see the reason.
 3. Connect the network and print the letter. Easiest is to have both machines on your
-   tailnet; that needs no domain. Run these commands once. They make `ych` listen on the
-   Tailscale address of this computer, open port 7022 in the firewall for Tailscale only
-   (Windows asks for confirmation again), restart the service and print the letter:
+   tailnet; that needs no domain. Run these commands once. They keep Tailscale connected
+   when nobody is signed in to Windows, make `ych` listen on the Tailscale address of this
+   computer, open port 7022 in the firewall for Tailscale only (Windows asks for
+   confirmation again), restart the service and print the letter:
 
    ```powershell
    $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   tailscale set --unattended=true
    $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
    Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
    Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"

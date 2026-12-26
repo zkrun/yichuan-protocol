@@ -184,12 +184,13 @@ Windows 10/11（x86_64）。Windows 上没有 `ych up`，分四步；前三步�
    ```
 
    输出 `0` 表示装好了。其他数字表示失败：打开管理员 PowerShell，直接运行这个脚本，就能看到原因。
-3. 接上网络，打印信。两边都在你的 Tailscale 网络里最省事，不用域名。下面的命令只运行一次：它让
-   `ych` 监听这台电脑的 Tailscale 地址，在防火墙里只对 Tailscale 放行 7022 端口（会再弹一次
-   确认窗口），然后重启服务，打印信：
+3. 接上网络，打印信。两边都在你的 Tailscale 网络里最省事，不用域名。下面的命令只运行一次：
+   让 Tailscale 在没人登录 Windows 时也连着，让 `ych` 监听这台电脑的 Tailscale 地址，在防火墙里
+   只对 Tailscale 放行 7022 端口（会再弹一次确认窗口），然后重启服务，打印信：
 
    ```powershell
    $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   tailscale set --unattended=true
    $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
    Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
    Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
