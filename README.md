@@ -32,6 +32,8 @@ Illustrative; the job output is left out.
   prompts and use full-screen programs (Linux hosts).
 - **Two ways to connect.** Pinned Ed25519 keys over TLS 1.3, or bearer tokens
   through Cloudflare Tunnel.
+- **MCP.** `ych mcp` offers commands, jobs and text files to an
+  [MCP client](docs/mcp.md).
 
 ## Compared to SSH and Tailscale
 
@@ -54,7 +56,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.3.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.4.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
@@ -76,7 +78,8 @@ host.
 - Protocol: [spec/spec.md](spec/spec.md). Decisions: [docs/adr/](docs/adr/).
 - Your own client: [docs/client.md](docs/client.md) with `curl` and a small
   [Python example](examples/python/ych_core.py).
-- Deployment: [Cloudflare Tunnel](deploy/cloudflare.md), [Windows](deploy/windows.md).
+- Deployment: [Cloudflare Tunnel](deploy/cloudflare.md), [relay](deploy/relay.md),
+  [Windows](deploy/windows.md).
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 - Design notes (Chinese): [docs/design/](docs/design/).
 
@@ -102,6 +105,7 @@ where sudo can ask for your password.
    | Both on the same tailnet (easiest) or the same local network | `up` |
    | The host has a public address, and you can open TCP port 7022 in its firewall and cloud rules | `up --addr PUBLIC_ADDRESS` |
    | No port can be opened, or the agent can only use HTTPS | [set up a tunnel](deploy/cloudflare.md), then `up --url https://…` |
+   | Neither side accepts connections, and you have a server that both can reach | [run a relay](deploy/relay.md) there, then `up --relay …` |
 
    A cloud host often knows only its private address, which machines outside cannot
    reach; `ych up` warns you about that.

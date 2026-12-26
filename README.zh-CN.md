@@ -26,6 +26,7 @@ $ ych wait demo j7
 - **文件。** 改动记入日志，可以撤销；上传中断后接着传。
 - **等待和交互。** 等端口、URL、文件或某行输出；回答程序的提问，操作全屏程序（Linux 主机）。
 - **两种接入方式。** 核对指纹的 Ed25519 密钥加 TLS 1.3，或经 Cloudflare Tunnel 使用令牌。
+- **MCP。** `ych mcp` 让 [MCP 客户端](docs/mcp.md)也能执行命令、管理作业、读写文本文件。
 
 ## 和 SSH、Tailscale 的区别
 
@@ -48,7 +49,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.3.0。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.4.0。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -66,7 +67,8 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 - 协议：[spec/spec.md](spec/spec.md)（英文）。设计决定：[docs/adr/](docs/adr/)（英文）。
 - 自己写客户端：[docs/client.md](docs/client.md)（英文，用 `curl` 讲解）和一个很小的
   [Python 示例](examples/python/ych_core.py)。
-- 部署：[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[Windows](deploy/windows.md)。
+- 部署：[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[中继](deploy/relay.md)（英文）、
+  [Windows](deploy/windows.md)。
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。
 - 设计笔记：[docs/design/](docs/design/)。
 
@@ -89,6 +91,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    | 两边在同一个 Tailscale 网络（最省事）或同一个内网 | `up` |
    | 主机有公网地址，能在防火墙和云控制台放行 TCP 7022 | `up --addr 公网地址` |
    | 主机开不了端口，或 agent 只能访问 HTTPS | [先设好隧道](deploy/cloudflare.md)，再用 `up --url https://…` |
+   | 两边都不能接受连接，但你有一台两边都连得到的服务器 | 在那台服务器上[架一个中继](deploy/relay.md)，再用 `up --relay …` |
 
    云主机自己看到的往往只是内网地址，外面的机器连不上；这时 `ych up` 会提醒你。
 
