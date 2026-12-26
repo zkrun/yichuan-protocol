@@ -403,6 +403,42 @@ fn stdin_file_and_pty_flags() -> R {
     Ok(())
 }
 
+/// T-02: a script or `--stdin` file without content fails before any request.
+/// It used to start a job that ended at once with exit 0 and no output.
+#[test]
+fn empty_script_or_input_starts_no_job() -> R {
+    let h = Harness::start()?;
+    let input = h.work("input.txt");
+    fs::write(&input, "for i in 1 2 3; do echo $i; done\n")?;
+    let input = pstr(&input)?;
+    let empty = h.work("empty.txt");
+    fs::write(&empty, "")?;
+    let empty = pstr(&empty)?;
+
+    // The script file given as --stdin, and nothing on the local stdin.
+    let out = h.ych(&["sh", "t", "--stdin", &input], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("empty") && stderr(&out).contains("not the script itself"), "{}", stderr(&out));
+
+    for blank in [&b""[..], b"\r\n", b"\xef\xbb\xbf\r\n"] {
+        let out = h.ych(&["sh", "t"], Some(blank))?;
+        assert_eq!(code(&out), 255, "{blank:?}: {} / {}", stdout(&out), stderr(&out));
+        assert!(stderr(&out).contains("no job was started"), "{}", stderr(&out));
+    }
+
+    let out = h.ych(&["x", "t", "--stdin", &empty, "--", "sort"], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("is empty"), "{}", stderr(&out));
+
+    let out = h.ych(&["x", "t", "--stdin", "-", "--", "sort"], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("ych sh HOST"), "{}", stderr(&out));
+
+    let jobs = h.call("job.list", &json!({}))?;
+    assert_eq!(jobs["jobs"], json!([]), "a job was started: {jobs}");
+    Ok(())
+}
+
 /// A `job.input` interrupted after sending leaves a pending record with the job; `ych pending` resolves it through `op.get {key, op: job.input, job}` and never resends.
 #[test]
 #[cfg_attr(windows, ignore = "unix-only: P3-07 CLI needs the POSIX shim")]

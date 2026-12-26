@@ -32,6 +32,7 @@ mod doctor;
 mod manage;
 mod pairing;
 mod schema;
+mod script;
 
 #[derive(Parser, Debug)]
 #[command(name = "ych", version, about = "驿传 Yichuan: remote execution for AI agents")]
@@ -1091,11 +1092,7 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(render_job(&cli, host, &r))
         }
         Cmd::Sh { host, opts } => {
-            let mut script = String::new();
-            if std::io::stdin().is_terminal() {
-                bail!("ych sh reads the script from stdin, e.g. ych sh HOST <<'EOF' ... EOF");
-            }
-            std::io::stdin().read_to_string(&mut script)?;
+            let script = script::read(opts.interact.stdin.is_some())?;
             let r = start_job(&cli, host, opts, exec_args(opts, None, Some(script))?).await?;
             Ok(render_job(&cli, host, &r))
         }
