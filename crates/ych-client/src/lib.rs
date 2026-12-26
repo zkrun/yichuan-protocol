@@ -90,9 +90,6 @@ pub struct HostEntry {
     /// Optional room name verified against the relay token.
     #[serde(default)]
     pub relay_room: Option<String>,
-    /// Permit plain `ws://` to a non-loopback relay.
-    #[serde(default)]
-    pub allow_insecure_ws: bool,
 }
 
 impl HostEntry {
@@ -299,8 +296,7 @@ impl Client {
         let entry = cfg.hosts.get(host).ok_or_else(|| anyhow!("unknown host {host:?} (not in config)"))?;
         let mut relay_bridge: Option<relay::RelayBridge> = None;
         let (builder, bearer_token, base, cache_url) = if let Some(relay_url) = &entry.relay {
-            let parsed_relay = ych_relay::validate_relay_url_with(relay_url, entry.allow_insecure_ws)
-                .map_err(|e| anyhow!("host {host:?}: {e}"))?;
+            let parsed_relay = ych_relay::validate_relay_url(relay_url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
             ensure!(!entry.fp.is_empty(), "host {host:?}: relay requires pinned server fingerprint (fp)");
             ensure!(
                 !cfg.cert.as_os_str().is_empty() && !cfg.key.as_os_str().is_empty(),
@@ -309,19 +305,31 @@ impl Client {
             let relay_tok = entry.resolve_relay_token(host)?;
             let identity = ych_auth::Identity::load(&cfg.cert, &cfg.key)?;
             let tls = ych_auth::client_config(&identity, &entry.fp)?;
+            let budget = deadline.saturating_duration_since(Instant::now()).saturating_sub(RESERVE);
             let dial_cfg = {
                 let mut dial =
                     ych_relay::RelayDialConfig::new(parsed_relay.as_str(), relay_tok, ych_relay::RelayRole::Client)
                         .with_room(entry.relay_room.clone());
-                dial.allow_insecure_ws = entry.allow_insecure_ws;
+                // Ready wait is capped by the call budget; leave a little for TLS.
+                let tls_slop = Duration::from_secs(2).min(budget / 4);
+                dial.ready_timeout = dial.ready_timeout.min(budget.saturating_sub(tls_slop));
+                dial.proxy =
+                    entry.proxy.clone().filter(|p| !p.trim().is_empty()).or_else(ych_relay::client::ambient_http_proxy);
                 dial
+            };
+            // reqwest connect covers local accept + relay ready wait + tunnel TLS,
+            // so it must exceed ready_timeout while staying inside the budget.
+            let connect_timeout = if budget > dial_cfg.ready_timeout {
+                budget
+            } else {
+                dial_cfg.ready_timeout.saturating_add(Duration::from_millis(1))
             };
             let bridge = relay::RelayBridge::start(dial_cfg)?;
             let local_base = bridge.local_base().to_owned();
             relay_bridge = Some(bridge);
             let builder = reqwest::Client::builder()
                 .tls_backend_preconfigured(tls)
-                .connect_timeout(Duration::from_secs(10))
+                .connect_timeout(connect_timeout)
                 .https_only(true)
                 .redirect(reqwest::redirect::Policy::none())
                 .no_proxy();

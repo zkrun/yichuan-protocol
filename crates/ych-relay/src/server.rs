@@ -91,6 +91,29 @@ struct RelayState {
     idle_timeout: Duration,
 }
 
+/// Snapshot handle for waiting-queue sizes.
+#[derive(Clone)]
+pub struct RelayStats {
+    state: Arc<RelayState>,
+}
+
+impl std::fmt::Debug for RelayStats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelayStats").finish_non_exhaustive()
+    }
+}
+
+impl RelayStats {
+    /// Waiting host and client counts for `room`.
+    pub async fn waiting_len(&self, room: &str) -> (usize, usize) {
+        let rooms = self.state.rooms.lock().await;
+        match rooms.get(room) {
+            Some(q) => (q.waiting_hosts.len(), q.waiting_clients.len()),
+            None => (0, 0),
+        }
+    }
+}
+
 /// Running WSS/WS pairing relay server.
 pub struct RelayServer {
     listener: TcpListener,
@@ -134,6 +157,11 @@ impl RelayServer {
 
     pub fn local_addr(&self) -> SocketAddr {
         self.local_addr
+    }
+
+    /// Cloneable view of waiting-queue sizes (tests / diagnostics).
+    pub fn stats(&self) -> RelayStats {
+        RelayStats { state: Arc::clone(&self.state) }
     }
 
     /// Run until Ctrl-C or SIGTERM.
@@ -346,12 +374,16 @@ async fn pair_and_serve(
         RelayRole::Client => state.client_wait_timeout,
     };
 
-    // 3. Wait for pairing while sending keepalive pings and detecting dead peers.
+    // 3. Wait for pairing while sending keepalive pings and checking liveness.
+    // Three quiet ping periods with no received frame => drop the dead waiting peer.
+    // Liveness is based on receive time so a peer that stops reading cannot stall us on send.
     let deadline = tokio::time::sleep(wait_timeout);
     tokio::pin!(deadline);
     let mut ping = tokio::time::interval(state.ping_interval);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ping.tick().await; // skip immediate tick
+    let mut last_frame = std::time::Instant::now();
+    let liveness_limit = state.ping_interval.saturating_mul(3);
 
     let paired = loop {
         tokio::select! {
@@ -363,6 +395,7 @@ async fn pair_and_serve(
                 }
             }
             frame = ws.next() => {
+                last_frame = std::time::Instant::now();
                 match frame {
                     Some(Ok(Message::Ping(p))) => {
                         if ws.send(Message::Pong(p)).await.is_err() {
@@ -375,9 +408,13 @@ async fn pair_and_serve(
                 }
             }
             _ = ping.tick() => {
-                if ws.send(Message::Ping(Bytes::new())).await.is_err() {
+                if last_frame.elapsed() >= liveness_limit {
+                    let _ = ws
+                        .close(Some(CloseFrame { code: CloseCode::Normal, reason: "liveness timeout".into() }))
+                        .await;
                     break None;
                 }
+                let _ = tokio::time::timeout(state.ping_interval, ws.send(Message::Ping(Bytes::new()))).await;
             }
             _ = &mut deadline => {
                 let _ = ws

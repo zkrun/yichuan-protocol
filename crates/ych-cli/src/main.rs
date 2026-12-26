@@ -126,9 +126,6 @@ enum RelayCmd {
         /// Room name (default: default)
         #[arg(long)]
         room: Option<String>,
-        /// Allow plain ws:// to a relay that is not on loopback
-        #[arg(long)]
-        allow_insecure_ws: bool,
         /// Replace an existing relay config
         #[arg(long)]
         force: bool,
@@ -144,9 +141,6 @@ enum RelayCmd {
         /// Room name (default: the next unused room-N)
         #[arg(long)]
         room: Option<String>,
-        /// Allow plain ws:// to a relay that is not on loopback
-        #[arg(long)]
-        allow_insecure_ws: bool,
     },
 }
 
@@ -1108,24 +1102,18 @@ async fn run(cli: Cli) -> Result<u8> {
         Cmd::Relay(args) => {
             if let Some(action) = &args.action {
                 let text = match action {
-                    RelayCmd::Init { url, config, listen, room, allow_insecure_ws, force } => {
-                        relay_setup::init(&relay_setup::InitOpts {
-                            url: url.clone(),
-                            config: config.clone(),
-                            listen: *listen,
-                            room: room.clone(),
-                            allow_insecure_ws: *allow_insecure_ws,
-                            force: *force,
-                        })?
-                    }
-                    RelayCmd::AddRoom { config, url, room, allow_insecure_ws } => {
-                        relay_setup::add_room(&relay_setup::AddRoomOpts {
-                            config: config.clone(),
-                            url: url.clone(),
-                            room: room.clone(),
-                            allow_insecure_ws: *allow_insecure_ws,
-                        })?
-                    }
+                    RelayCmd::Init { url, config, listen, room, force } => relay_setup::init(&relay_setup::InitOpts {
+                        url: url.clone(),
+                        config: config.clone(),
+                        listen: *listen,
+                        room: room.clone(),
+                        force: *force,
+                    })?,
+                    RelayCmd::AddRoom { config, url, room } => relay_setup::add_room(&relay_setup::AddRoomOpts {
+                        config: config.clone(),
+                        url: url.clone(),
+                        room: room.clone(),
+                    })?,
                 };
                 out!("{}", text);
                 return Ok(0);

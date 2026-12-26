@@ -15,7 +15,7 @@ Repo: github.com/zkrun/yichuan-protocol (public, primary since 2026-12-25). Deve
 | P3 | stdin and `job.input`, `awaiting_input`, tmux terminal jobs and `job.screen`, machine-side `wait` (ADR-0016, spec rev 4) | ✅ (2026-12-24; C1–C3 on mini and oci; the trial record stays in the private repo) |
 | P4 | Windows | ✅ (#50 … #90, spec §12.3, ADR-0017, ADR-0018); laptop acceptance 11/11 (#89) |
 | P5 | Hardening: job retention, log statistics, `out.incomplete` on log write errors | 🚧 PR #14, must-fix list posted |
-| P6 | Optional relay `ych relay` (ADR-0022) | 🚧 PR #16, must-fix list posted |
+| P6 | Optional relay `ych relay` (ADR-0022) | 🚧 PR #16, fixing integrator must-fix list |
 | P7 | MCP facade `ych mcp` | 🚧 PR #15, must-fix list posted |
 
 ## Tasks (cards in docs/tasks/, rules in docs/tasks/README.md)

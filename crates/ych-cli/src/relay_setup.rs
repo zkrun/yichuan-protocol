@@ -55,13 +55,12 @@ pub(super) struct InitOpts {
     pub config: Option<PathBuf>,
     pub listen: Option<std::net::SocketAddr>,
     pub room: Option<String>,
-    pub allow_insecure_ws: bool,
     pub force: bool,
 }
 
 pub(super) fn init(opts: &InitOpts) -> Result<String> {
-    ych_relay::validate_relay_url_with(&opts.url, opts.allow_insecure_ws)
-        .map_err(|_| anyhow!("--url must be wss:// (plain ws:// only on loopback or with --allow-insecure-ws)"))?;
+    ych_relay::validate_relay_url(&opts.url)
+        .map_err(|_| anyhow!("--url must be wss:// (plain ws:// only on loopback)"))?;
     let room = opts.room.clone().unwrap_or_else(|| "default".to_owned());
     ensure!(valid_room(&room), "invalid room name");
     let path = match &opts.config {
@@ -78,13 +77,7 @@ pub(super) fn init(opts: &InitOpts) -> Result<String> {
         format!("listen = {}\n{}", toml_string(&listen.to_string()), room_block(&room, &host_token, &client_token));
     RelayServerConfig::parse(&body).context("generated relay config is invalid")?;
     write_private_config(&path, &body, !opts.force)?;
-    let invite = RelayInvite {
-        url: opts.url.trim_end_matches('/').to_owned(),
-        room,
-        host_token,
-        client_token,
-        allow_insecure_ws: opts.allow_insecure_ws,
-    };
+    let invite = RelayInvite { url: opts.url.trim_end_matches('/').to_owned(), room, host_token, client_token };
     Ok(setup_text(&path, &invite))
 }
 
@@ -92,12 +85,11 @@ pub(super) struct AddRoomOpts {
     pub config: Option<PathBuf>,
     pub url: String,
     pub room: Option<String>,
-    pub allow_insecure_ws: bool,
 }
 
 pub(super) fn add_room(opts: &AddRoomOpts) -> Result<String> {
-    ych_relay::validate_relay_url_with(&opts.url, opts.allow_insecure_ws)
-        .map_err(|_| anyhow!("--url must be wss:// (plain ws:// only on loopback or with --allow-insecure-ws)"))?;
+    ych_relay::validate_relay_url(&opts.url)
+        .map_err(|_| anyhow!("--url must be wss:// (plain ws:// only on loopback)"))?;
     let path = match &opts.config {
         Some(p) => p.clone(),
         None => default_relay_config()?,
@@ -127,13 +119,7 @@ pub(super) fn add_room(opts: &AddRoomOpts) -> Result<String> {
     text.push_str(&room_block(&room, &host_token, &client_token));
     RelayServerConfig::parse(&text).context("updated relay config is invalid")?;
     write_private_config(&path, &text, false)?;
-    let invite = RelayInvite {
-        url: opts.url.trim_end_matches('/').to_owned(),
-        room,
-        host_token,
-        client_token,
-        allow_insecure_ws: opts.allow_insecure_ws,
-    };
+    let invite = RelayInvite { url: opts.url.trim_end_matches('/').to_owned(), room, host_token, client_token };
     Ok(format!(
         "Added room {} to {}.\nOn that host, run:\n  ych up --relay {}\n",
         invite.room,
@@ -222,16 +208,13 @@ fn unquote(value: &str) -> String {
 }
 
 fn relay_block(invite: &RelayInvite) -> String {
-    let mut block = format!(
+    let block = format!(
         "\n[[relay]]\nurl = {}\ntoken = {}\nclient_token = {}\nroom = {}\n",
         toml_string(&invite.url),
         toml_string(&invite.host_token),
         toml_string(&invite.client_token),
         toml_string(&invite.room)
     );
-    if invite.allow_insecure_ws {
-        block.push_str("allow_insecure_ws = true\n");
-    }
     block
 }
 
@@ -274,7 +257,6 @@ pub(super) fn stored_invite(cfg: &ych_server::DaemonConfig) -> Result<RelayInvit
         room: relay.room.clone().unwrap_or_else(|| "default".to_owned()),
         host_token: relay.resolve_token()?,
         client_token,
-        allow_insecure_ws: relay.allow_insecure_ws,
     })
 }
 
@@ -297,7 +279,6 @@ mod tests {
             room: "home".into(),
             host_token: "host-secret".into(),
             client_token: "client-secret".into(),
-            allow_insecure_ws: false,
         };
         apply_invite(&path, &invite)?;
         apply_invite(&path, &invite)?;

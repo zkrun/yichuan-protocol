@@ -5,8 +5,10 @@
 //! paired relay tunnel and forwards raw TLS ciphertext bidirectionally.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use ych_relay::RelayDialConfig;
@@ -42,7 +44,17 @@ impl RelayBridge {
                 let cfg = dial_cfg.clone();
                 let err_sink = Arc::clone(&err_sink);
                 tokio::spawn(async move {
-                    match ych_relay::connect(&cfg).await {
+                    // Dial the relay while watching the local socket. If reqwest
+                    // (or any peer) closes first, cancel the dial so the relay
+                    // waiting queue does not keep a placeholder connection.
+                    let dial = ych_relay::connect(&cfg);
+                    tokio::pin!(dial);
+                    let outcome = tokio::select! {
+                        biased;
+                        res = &mut dial => res,
+                        closed = wait_local_closed(&mut tcp) => Err(anyhow::anyhow!(closed)),
+                    };
+                    match outcome {
                         Ok(mut relay_io) => {
                             if let Ok(mut guard) = err_sink.lock() {
                                 *guard = None;
@@ -50,6 +62,7 @@ impl RelayBridge {
                             let _ = tokio::io::copy_bidirectional(&mut tcp, &mut relay_io).await;
                         }
                         Err(e) => {
+                            let _ = tcp.shutdown().await;
                             if let Ok(mut guard) = err_sink.lock() {
                                 *guard = Some(format!("{e:#}"));
                             }
@@ -68,5 +81,24 @@ impl RelayBridge {
 
     pub(crate) fn take_last_error(&self) -> Option<String> {
         self.last_error.lock().ok().and_then(|mut g| g.take())
+    }
+}
+
+/// Resolves when the local peer half-closes or the socket errors.
+/// Uses `peek` so a TLS ClientHello already written by reqwest is not consumed.
+async fn wait_local_closed(tcp: &mut tokio::net::TcpStream) -> &'static str {
+    loop {
+        if tcp.readable().await.is_err() {
+            return "local relay bridge peer closed during dial";
+        }
+        let mut buf = [0u8; 1];
+        match tcp.peek(&mut buf).await {
+            Ok(0) => return "local relay bridge peer closed during dial",
+            Ok(_) => {
+                // Buffered bytes (usually the TLS ClientHello). Wait for FIN only.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(_) => return "local relay bridge peer closed during dial",
+        }
     }
 }

@@ -53,9 +53,6 @@ pub struct RelayConfig {
     /// Optional: hand-written configs without it stay valid.
     #[serde(default)]
     pub client_token: Option<String>,
-    /// Permit plain `ws://` to a non-loopback relay.
-    #[serde(default)]
-    pub allow_insecure_ws: bool,
 }
 
 impl fmt::Debug for RelayConfig {
@@ -171,7 +168,7 @@ impl DaemonConfig {
             }
         }
         for relay in &self.relay {
-            ych_relay::validate_relay_url_with(&relay.url, relay.allow_insecure_ws)?;
+            ych_relay::validate_relay_url(&relay.url)?;
             anyhow::ensure!(
                 relay.token.is_some() != relay.token_file.is_some(),
                 "relay {}: specify either token or token_file",

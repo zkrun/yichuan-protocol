@@ -1827,8 +1827,13 @@ TLS itself.
 - **Pairing & framing.** Within a room, the relay pairs waiting hosts and
   clients in FIFO order, sends the text frame `{"ready":true}` to both peers,
   and transparently forwards binary frames bidirectionally while sending
-  periodic WebSocket `Ping` frames (default 20 s). Waiting and active
-  connections are bounded by configurable timeouts and connection/queue limits.
+  periodic WebSocket `Ping` frames (default 20 s). During the waiting phase,
+  both the relay and each dialing peer treat three consecutive ping periods
+  with no received frame as a dead connection and close it; a host dialer
+  reconnects immediately afterward. Waiting and active connections are also
+  bounded by configurable timeouts and connection/queue limits. A client that
+  abandons a dial (local bridge closed or budget exhausted) MUST close its
+  relay socket so the waiting queue drops the placeholder.
 - **End-to-end security.** The byte stream carried inside WebSocket binary
   frames MUST run key-mode TLS 1.3 mTLS (§5.2, §6.4): the client pins the
   host's Ed25519 certificate fingerprint and presents its own Ed25519 client
@@ -1841,7 +1846,10 @@ TLS itself.
   - Client (`config.toml`): optional `relay`, `relay_token` / `relay_token_file`
     (or `YCH_RELAY_TOKEN`), and `relay_room` on `[hosts.<name>]`; `fp`, `cert`
     and `key` are required. Plain `ws://` is permitted only on loopback; all
-    other relay URLs MUST use `wss://`.
+    other relay URLs MUST use `wss://`. Outbound `wss://` dials MAY use an
+    HTTP CONNECT proxy from `proxy` on the host entry or from `HTTPS_PROXY` /
+    `HTTP_PROXY` / `ALL_PROXY` (and lowercase forms). Loopback `ws://` never
+    uses a proxy.
 
 - **Three-step setup.** No configuration file has to be written by hand.
   1. On the relay: `ych relay init --url wss://...` writes `relay.toml`
@@ -1862,8 +1870,7 @@ TLS itself.
   The invite is `ych-relay-v1,<url>,<room>,<host_token>,<client_token>`.
   A relay pairing code is
   `ychr1,<host>,<url>,<room>,<client_token>,<fingerprint>,<host_id>,<secret>`.
-  Plain `ws://` to a non-loopback relay is accepted only with
-  `--allow-insecure-ws`, which is recorded so later connections keep it.
+  There is no option to allow plain `ws://` off loopback (ADR-0022).
 
 ## 99. Not yet specified
 

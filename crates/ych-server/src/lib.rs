@@ -403,7 +403,7 @@ async fn serve_relay(
             let mut dial =
                 ych_relay::RelayDialConfig::new(relay.url.clone(), token.clone(), ych_relay::RelayRole::Host)
                     .with_room(relay.room.clone());
-            dial.allow_insecure_ws = relay.allow_insecure_ws;
+            dial.proxy = ych_relay::client::ambient_http_proxy();
             dial
         };
         let acceptor = acceptor.clone();

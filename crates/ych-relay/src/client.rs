@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
 use crate::config::RelayRole;
-use crate::{HEADER_ROLE, HEADER_ROOM, validate_relay_url_with};
+use crate::{HEADER_ROLE, HEADER_ROOM, validate_relay_url};
 
 /// Parameters for dialing a relay server and waiting to be paired.
 #[derive(Clone)]
@@ -32,8 +32,9 @@ pub struct RelayDialConfig {
     pub ping_interval: Duration,
     /// Optional custom TLS config (for tests); `None` uses system root CAs with `ring`.
     pub tls_config: Option<Arc<rustls::ClientConfig>>,
-    /// Permit plain `ws://` to a non-loopback relay.
-    pub allow_insecure_ws: bool,
+    /// Optional HTTP CONNECT proxy URL (`http://host:port`, optional userinfo).
+    /// Used for `wss://` dials. Loopback `ws://` never uses a proxy.
+    pub proxy: Option<String>,
 }
 
 impl fmt::Debug for RelayDialConfig {
@@ -62,12 +63,17 @@ impl RelayDialConfig {
             ready_timeout,
             ping_interval: Duration::from_secs(20),
             tls_config: None,
-            allow_insecure_ws: false,
+            proxy: None,
         }
     }
 
     pub fn with_room(mut self, room: Option<String>) -> Self {
         self.room = room;
+        self
+    }
+
+    pub fn with_proxy(mut self, proxy: Option<String>) -> Self {
+        self.proxy = proxy;
         self
     }
 }
@@ -109,6 +115,130 @@ impl AsyncWrite for ClientStream {
     }
 }
 
+async fn dial_tcp(cfg: &RelayDialConfig, host: &str, port: u16, use_tls: bool) -> Result<TcpStream> {
+    let use_proxy = use_tls && cfg.proxy.as_ref().is_some_and(|p| !p.trim().is_empty());
+    if use_proxy {
+        let proxy = cfg.proxy.as_deref().unwrap_or_default();
+        http_connect_proxy(proxy, host, port, cfg.connect_timeout).await
+    } else {
+        tokio::time::timeout(cfg.connect_timeout, TcpStream::connect((host, port)))
+            .await
+            .map_err(|_| anyhow!("timed out connecting to relay"))?
+            .context("connect to relay")
+    }
+}
+
+fn annotate_proxy_failure(err: anyhow::Error, cfg: &RelayDialConfig) -> anyhow::Error {
+    if cfg.proxy.as_ref().is_some_and(|p| !p.trim().is_empty()) {
+        return err;
+    }
+    if ambient_http_proxy().is_some() {
+        return anyhow!("{err:#}; set hosts.*.proxy to an http:// CONNECT proxy (relay dials wss:// through it)");
+    }
+    err
+}
+
+/// Pick an HTTP proxy URL from the environment for outbound `wss://` dials.
+pub fn ambient_http_proxy() -> Option<String> {
+    for key in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"] {
+        if let Ok(v) = std::env::var(key) {
+            let t = v.trim();
+            if !t.is_empty() {
+                return Some(t.to_owned());
+            }
+        }
+    }
+    None
+}
+
+async fn http_connect_proxy(
+    proxy_url: &str,
+    target_host: &str,
+    target_port: u16,
+    timeout: Duration,
+) -> Result<TcpStream> {
+    let proxy = url::Url::parse(proxy_url).map_err(|e| anyhow!("invalid proxy url ({e})"))?;
+    anyhow::ensure!(proxy.scheme() == "http", "relay proxy must be http:// (HTTP CONNECT); got {}://", proxy.scheme());
+    let phost = proxy.host_str().ok_or_else(|| anyhow!("proxy url missing host"))?.to_owned();
+    let pport = proxy.port_or_known_default().ok_or_else(|| anyhow!("proxy url missing port"))?;
+    let mut stream = tokio::time::timeout(timeout, TcpStream::connect((phost.as_str(), pport)))
+        .await
+        .map_err(|_| anyhow!("timed out connecting to proxy"))?
+        .context("connect to proxy")?;
+    let _ = stream.set_nodelay(true);
+
+    let authority = format!("{target_host}:{target_port}");
+    let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n");
+    if !proxy.username().is_empty() {
+        let pass = proxy.password().unwrap_or("");
+        let token = basic_auth_token(proxy.username(), pass);
+        req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
+    }
+    req.push_str("\r\n");
+    tokio::time::timeout(timeout, stream.write_all(req.as_bytes()))
+        .await
+        .map_err(|_| anyhow!("timed out writing CONNECT to proxy"))?
+        .context("write CONNECT to proxy")?;
+
+    let mut buf = Vec::with_capacity(256);
+    let mut tmp = [0u8; 256];
+    let header = loop {
+        let n = tokio::time::timeout(timeout, stream.read(&mut tmp))
+            .await
+            .map_err(|_| anyhow!("timed out reading CONNECT response"))?
+            .context("read CONNECT response")?;
+        if n == 0 {
+            bail!("proxy closed during CONNECT");
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = find_header_end(&buf) {
+            break buf[..pos].to_vec();
+        }
+        anyhow::ensure!(buf.len() < 8192, "proxy CONNECT response too large");
+    };
+    let status_line = std::str::from_utf8(&header).map_err(|_| anyhow!("proxy CONNECT response is not UTF-8"))?;
+    let code = status_line
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|c| c.parse::<u16>().ok())
+        .ok_or_else(|| anyhow!("proxy CONNECT response missing status"))?;
+    anyhow::ensure!(code == 200, "proxy CONNECT failed ({code})");
+    Ok(stream)
+}
+
+fn find_header_end(buf: &[u8]) -> Option<usize> {
+    buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
+}
+
+fn basic_auth_token(user: &str, pass: &str) -> String {
+    base64_encode(format!("{user}:{pass}").as_bytes())
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
 fn default_wss_tls_config() -> Result<Arc<rustls::ClientConfig>> {
     let mut roots = rustls::RootCertStore::empty();
     let loaded = rustls_native_certs::load_native_certs();
@@ -146,15 +276,12 @@ struct ReadySignal {
 /// Dial the relay, authenticate, wait for `{"ready":true}`, and return a
 /// bidirectional byte stream backed by WebSocket binary frames.
 pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
-    let parsed = validate_relay_url_with(&cfg.url, cfg.allow_insecure_ws)?;
+    let parsed = validate_relay_url(&cfg.url)?;
     let host = parsed.host_str().ok_or_else(|| anyhow!("relay url missing host"))?.to_owned();
     let port = parsed.port_or_known_default().ok_or_else(|| anyhow!("relay url missing port"))?;
     let use_tls = parsed.scheme() == "wss";
 
-    let tcp = tokio::time::timeout(cfg.connect_timeout, TcpStream::connect((host.as_str(), port)))
-        .await
-        .map_err(|_| anyhow!("timed out connecting to relay"))?
-        .context("connect to relay")?;
+    let tcp = dial_tcp(cfg, &host, port, use_tls).await.map_err(|e| annotate_proxy_failure(e, cfg))?;
     let _ = tcp.set_nodelay(true);
 
     let transport = if use_tls {
@@ -190,9 +317,16 @@ pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
         .map_err(|_| anyhow!("timed out during relay websocket handshake"))?
         .map_err(format_ws_error)?;
 
-    // Wait for {"ready":true} while answering keepalive pings.
+    // Wait for {"ready":true} while answering keepalive pings and checking liveness.
+    // Three quiet ping periods with no received frame => dead peer / path.
+    // Liveness is based on receive time so a stalled send cannot hide a dead path.
     let deadline = tokio::time::sleep(cfg.ready_timeout);
     tokio::pin!(deadline);
+    let mut ping = tokio::time::interval(cfg.ping_interval);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ping.tick().await;
+    let mut last_frame = std::time::Instant::now();
+    let liveness_limit = cfg.ping_interval.saturating_mul(3);
     loop {
         tokio::select! {
             _ = &mut deadline => {
@@ -200,6 +334,7 @@ pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
                 bail!("timed out waiting for relay peer");
             }
             frame = ws.next() => {
+                last_frame = std::time::Instant::now();
                 match frame {
                     Some(Ok(Message::Text(text))) => {
                         if let Ok(sig) = serde_json::from_str::<ReadySignal>(text.as_str())
@@ -224,6 +359,13 @@ pub async fn connect(cfg: &RelayDialConfig) -> Result<DuplexStream> {
                     None => bail!("relay disconnected before pairing"),
                     Some(Ok(_)) => {}
                 }
+            }
+            _ = ping.tick() => {
+                if last_frame.elapsed() >= liveness_limit {
+                    let _ = ws.close(None).await;
+                    bail!("relay liveness timeout while waiting for peer");
+                }
+                let _ = tokio::time::timeout(cfg.ping_interval, ws.send(Message::Ping(Bytes::new()))).await;
             }
         }
     }
@@ -328,7 +470,16 @@ mod tests {
         host_tok: &str,
         client_tok: &str,
         client_wait_s: u64,
-    ) -> Result<(String, tokio::sync::oneshot::Sender<()>)> {
+    ) -> Result<(String, tokio::sync::oneshot::Sender<()>, crate::RelayStats)> {
+        start_relay_with_ping(host_tok, client_tok, client_wait_s, 5).await
+    }
+
+    async fn start_relay_with_ping(
+        host_tok: &str,
+        client_tok: &str,
+        client_wait_s: u64,
+        ping_interval_s: u64,
+    ) -> Result<(String, tokio::sync::oneshot::Sender<()>, crate::RelayStats)> {
         let cfg = RelayServerConfig {
             listen: "127.0.0.1:0".parse()?,
             cert: None,
@@ -343,12 +494,13 @@ mod tests {
             max_connections: 32,
             max_waiting_hosts_per_room: 8,
             max_waiting_clients_per_room: 8,
-            ping_interval_s: 5,
+            ping_interval_s,
             host_wait_timeout_s: 30,
             client_wait_timeout_s: client_wait_s,
             idle_timeout_s: 30,
         };
         let server = RelayServer::bind(cfg).await?;
+        let stats = server.stats();
         let url = format!("ws://{}/v1/relay", server.local_addr());
         let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
         tokio::spawn(async move {
@@ -358,12 +510,12 @@ mod tests {
                 })
                 .await;
         });
-        Ok((url, stop_tx))
+        Ok((url, stop_tx, stats))
     }
 
     #[tokio::test]
     async fn pairs_host_and_client_and_forwards_bytes() -> Result<()> {
-        let (url, _stop) = start_relay("host-secret", "client-secret", 5).await?;
+        let (url, _stop, _stats) = start_relay("host-secret", "client-secret", 5).await?;
         let host_cfg = RelayDialConfig::new(url.clone(), "host-secret", RelayRole::Host);
         let client_cfg = RelayDialConfig::new(url, "client-secret", RelayRole::Client);
 
@@ -383,7 +535,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_unauthorized_wrong_role_and_wrong_room() -> Result<()> {
-        let (url, _stop) = start_relay("host-secret", "client-secret", 2).await?;
+        let (url, _stop, _stats) = start_relay("host-secret", "client-secret", 2).await?;
 
         // Bad token -> 401
         let bad_tok = RelayDialConfig::new(url.clone(), "nope", RelayRole::Client);
@@ -405,7 +557,7 @@ mod tests {
 
     #[tokio::test]
     async fn client_times_out_when_no_host_is_waiting() -> Result<()> {
-        let (url, _stop) = start_relay("host-secret", "client-secret", 1).await?;
+        let (url, _stop, _stats) = start_relay("host-secret", "client-secret", 1).await?;
         let client_cfg = RelayDialConfig::new(url, "client-secret", RelayRole::Client);
         let err = connect(&client_cfg).await.expect_err("should time out").to_string();
         assert!(err.contains("closed") || err.contains("timeout"), "got: {err}");
@@ -424,7 +576,7 @@ mod tests {
 
     #[tokio::test]
     async fn fifo_pairing_and_dead_waiting_host_skipped() -> Result<()> {
-        let (url, _stop) = start_relay("host-secret", "client-secret", 5).await?;
+        let (url, _stop, _stats) = start_relay("host-secret", "client-secret", 5).await?;
         let host_cfg = RelayDialConfig::new(url.clone(), "host-secret", RelayRole::Host);
         let client_cfg = RelayDialConfig::new(url.clone(), "client-secret", RelayRole::Client);
 
@@ -475,6 +627,91 @@ mod tests {
         c3.write_all(b"alive").await?;
         let n = alive_io.read(&mut buf).await?;
         assert_eq!(&buf[..n], b"alive");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn silent_waiting_host_is_dropped_so_client_pairs_healthy_host() -> Result<()> {
+        // Host connects, then stops reading/writing without closing the socket.
+        // After three quiet ping periods the relay must drop it so a later
+        // client pairs with a healthy host.
+        let (url, _stop, _stats) = start_relay_with_ping("host-secret", "client-secret", 10, 1).await?;
+
+        let zombie = {
+            let url = url.clone();
+            tokio::spawn(async move {
+                use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+                use tokio_tungstenite::tungstenite::http::HeaderValue;
+                let parsed = url::Url::parse(&url).expect("zombie url");
+                let host = parsed.host_str().expect("host").to_owned();
+                let port = parsed.port_or_known_default().expect("port");
+                let tcp = tokio::net::TcpStream::connect((host.as_str(), port)).await.expect("tcp");
+                let _ = tcp.set_nodelay(true);
+                let mut req = url.as_str().into_client_request().expect("request");
+                req.headers_mut().insert(
+                    tokio_tungstenite::tungstenite::http::header::AUTHORIZATION,
+                    HeaderValue::from_static("Bearer host-secret"),
+                );
+                req.headers_mut().insert(crate::HEADER_ROLE, HeaderValue::from_static("host"));
+                let (ws, _) = tokio_tungstenite::client_async(req, tcp).await.expect("zombie handshake");
+                // Keep the socket open but do not poll it (no reads, no pongs).
+                let _ws = ws;
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // Wait past three 1s ping periods.
+        tokio::time::sleep(Duration::from_millis(3500)).await;
+
+        let healthy_cfg = {
+            let mut c = RelayDialConfig::new(url.clone(), "host-secret", RelayRole::Host);
+            c.ping_interval = Duration::from_secs(1);
+            c.ready_timeout = Duration::from_secs(5);
+            c
+        };
+        let client_cfg = {
+            let mut c = RelayDialConfig::new(url, "client-secret", RelayRole::Client);
+            c.ping_interval = Duration::from_secs(1);
+            c.ready_timeout = Duration::from_secs(5);
+            c
+        };
+        let healthy = tokio::spawn(async move { connect(&healthy_cfg).await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let mut client_io = connect(&client_cfg).await?;
+        let mut host_io = healthy.await??;
+        client_io.write_all(b"healthy").await?;
+        let mut buf = [0u8; 16];
+        let n = host_io.read(&mut buf).await?;
+        assert_eq!(&buf[..n], b"healthy");
+        zombie.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn client_abandon_clears_waiting_queue() -> Result<()> {
+        let (url, _stop, stats) = start_relay("host-secret", "client-secret", 5).await?;
+        let mut client_cfg = RelayDialConfig::new(url, "client-secret", RelayRole::Client);
+        client_cfg.ready_timeout = Duration::from_millis(400);
+        client_cfg.ping_interval = Duration::from_millis(200);
+
+        let err = connect(&client_cfg).await.expect_err("client must give up without a host");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("timeout") || msg.contains("timed out") || msg.contains("closed") || msg.contains("liveness"),
+            "unexpected error: {msg}"
+        );
+
+        // The waiting-client placeholder must be gone promptly.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let (_hosts, clients) = stats.waiting_len("default").await;
+            if clients == 0 {
+                break;
+            }
+            anyhow::ensure!(tokio::time::Instant::now() < deadline, "waiting client queue not cleared");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         Ok(())
     }
 }

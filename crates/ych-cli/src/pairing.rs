@@ -715,7 +715,7 @@ impl RelayCode {
         };
         ensure!(tag == "ychr1", "not a relay pairing code");
         ensure!(valid_name(host), "pairing code: invalid host name");
-        ych_relay::validate_relay_url_with(url, true).map_err(|_| anyhow!("pairing code: invalid relay url"))?;
+        ych_relay::validate_relay_url(url).map_err(|_| anyhow!("pairing code: invalid relay url"))?;
         ensure!(
             !room.is_empty() && room.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
             "pairing code: invalid room"
