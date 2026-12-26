@@ -101,9 +101,9 @@ impl RelayHarness {
         let authorized = root.join("authorized_clients");
         std::fs::write(&authorized, format!("{client_fp} name=e2e-client role=admin\n"))?;
 
+        // Leave `state_dir` uncreated so `ychd` creates it with the private DACL on Windows (W-05).
         let state_dir = root.join("state");
         let work_dir = root.join("work");
-        std::fs::create_dir_all(&state_dir)?;
         std::fs::create_dir_all(&work_dir)?;
 
         let shim_exe = PathBuf::from(env!("CARGO_BIN_EXE_ych"));
@@ -120,24 +120,30 @@ impl RelayHarness {
         );
         std::fs::write(&daemon_toml, toml_body)?;
 
-        let (ready_tx, ready_rx) = oneshot::channel::<()>();
+        let (ready_tx, ready_rx) = oneshot::channel::<Result<()>>();
         let daemon_task = tokio::spawn(async move {
-            let mut ready_tx = Some(ready_tx);
-            let _ = ych_server::run_with_ready(
+            let ready_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(ready_tx)));
+            let ready_tx_cb = std::sync::Arc::clone(&ready_tx);
+            let res = ych_server::run_with_ready(
                 &daemon_toml,
                 move || {
-                    if let Some(tx) = ready_tx.take() {
-                        let _ = tx.send(());
+                    if let Some(tx) = ready_tx_cb.lock().expect("ready_tx lock").take() {
+                        let _ = tx.send(Ok(()));
                     }
                 },
                 |_| {},
             )
             .await;
+            if let Err(err) = res
+                && let Some(tx) = ready_tx.lock().expect("ready_tx lock").take()
+            {
+                let _ = tx.send(Err(err));
+            }
         });
 
         tokio::time::timeout(Duration::from_secs(10), ready_rx)
             .await
-            .map_err(|_| anyhow::anyhow!("daemon did not become ready"))??;
+            .map_err(|_| anyhow::anyhow!("daemon did not become ready"))???;
         // Brief pause so standby outbound connections register on the relay.
         tokio::time::sleep(Duration::from_millis(150)).await;
 
