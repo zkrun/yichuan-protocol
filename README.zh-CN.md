@@ -48,7 +48,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.2.0。Linux 有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.2.0。Linux 和 Windows（x86_64，v0.3.0 起）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -94,8 +94,29 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
    ```
 
-   其他系统用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。Windows
-   测试过，macOS 没有测试过。
+   Windows（x86_64，v0.3.0 起）在 PowerShell 里运行下面的命令，它会下载一个文件，核对校验和，
+   再装到当前账号下：
+
+   ```powershell
+   $f = 'ych-windows-x86_64.exe'
+   $base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
+   $dir = "$env:LOCALAPPDATA\Programs\ych"
+   $ProgressPreference = 'SilentlyContinue'
+   Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
+   Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
+   $want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
+   if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
+     New-Item -ItemType Directory -Force $dir | Out-Null
+     Move-Item -Force $f "$dir\ych.exe"
+     $env:Path += ";$dir"
+     ych --version
+   } else { Write-Error 'Checksum mismatch: nothing was installed.' }
+   ```
+
+   这个窗口里已经能用 `ych`。想以后也能用，在 Windows 设置里把 `%LOCALAPPDATA%\Programs\ych`
+   加进用户的 `PATH`。
+
+   其他系统用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。macOS 没有测试过。
 
    ```sh
    git clone https://github.com/zkrun/yichuan-protocol.git

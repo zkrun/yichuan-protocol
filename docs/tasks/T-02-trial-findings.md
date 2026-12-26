@@ -26,5 +26,7 @@ Windows 笔记本，PowerShell。交付：一个草稿 PR，每个问题一个�
 - 现象：没有 MSVC `link.exe` 的 Windows 上 `cargo install` 失败，普通用户装不上。
 - 要求：Release 的 CI 增加 Windows x86_64 构建，产物 `ych-windows-x86_64.exe`，写入 `SHA256SUMS`；
   README 补上 Windows 的下载和校验方法。不手传本地构建的文件。
+- 处理：`release.yml` 增加 `windows` 作业（全部测试、静态链接 C 运行时、按 README 的命令安装并冒烟），
+  见 ADR-0021。下一个版本（v0.3.0）起才有这个文件。
 
 不在本卡：内网地址警告，已在 PR #8。

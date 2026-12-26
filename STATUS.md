@@ -154,7 +154,7 @@ P3-08 follow-up done 2026-12-25: AGENT.md says to run `ych wait HOST JOB` after 
 - v0.2.0 (2026-12-25): pairing (`ych up`, `ych pair`, `ych join`), spec rev 5; notes in `docs/releases/v0.2.0.md`.
 - Test flake `argv::cleanup_after_main_exit` on Windows (main 8f2d776): cleanup could come before the background ping had written; the main process now stays for two seconds.
 - v0.1.0 is published (2026-12-25, tag on f128939); the aarch64 file was downloaded and smoke-tested on a real host.
-- Releases (2026-12-25, ADR-0019): a tag `vX.Y.Z` publishes static Linux binaries for x86_64 and aarch64 (`.github/workflows/release.yml`; AGENTS.md "Releasing"). Windows and macOS build from source; macOS is not covered by CI.
+- Releases (2026-12-25, ADR-0019): a tag `vX.Y.Z` publishes static Linux binaries for x86_64 and aarch64 (`.github/workflows/release.yml`; AGENTS.md "Releasing"). From v0.3.0 also `ych-windows-x86_64.exe` (ADR-0021). macOS builds from source and is not covered by CI.
 - Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Chinese at `/`, English at `/en/`; change both, and `README.md` with `README.zh-CN.md`, together.
 - What `ych` prints is English only since 2026-12-25 (fences, hints; the prompt keywords `密码`/`口令` stay). The agent guide is `docs/AGENT.md` (English) and `docs/AGENT.zh-CN.md`, line for line the same rules; `agent_guide_smoke` checks both. Older cards and reviews quote the former Chinese text.
 - Linux only; Windows builds compile-gate the shim and signals (P4).
