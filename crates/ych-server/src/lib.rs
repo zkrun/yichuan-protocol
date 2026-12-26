@@ -724,6 +724,18 @@ pub(crate) fn whoami(state: &State) -> WhoamiResult {
     }
 }
 
+/// Shortest wait an exec keeps after a slow start, unless it asked for less.
+const EXEC_MIN_WAIT_MS: u64 = 500;
+
+/// What is left of an exec's `wait_ms` once its job has started (spec §11):
+/// opening the session may have run a slow login profile, and the client's
+/// HTTP timeout allows only a little more than `wait_ms`.
+fn exec_wait_left(wait_ms: u64, spent: Duration) -> u64 {
+    let wait = wait_ms.min(ych_proto::MAX_WAIT_MS);
+    let spent = u64::try_from(spent.as_millis()).unwrap_or(u64::MAX);
+    wait.saturating_sub(spent).max(wait.min(EXEC_MIN_WAIT_MS))
+}
+
 async fn dispatch(
     state: &State,
     client: &AuthorizedClient,
@@ -747,6 +759,7 @@ async fn dispatch(
                 Ok(a) => a,
                 Err(e) => return reply::<()>(Err(e)),
             };
+            let received = started;
             let wait = args.wait_ms.unwrap_or(ych_proto::DEFAULT_WAIT_MS);
             let view = args.view.clone();
             let args = Arc::new(args);
@@ -777,7 +790,8 @@ async fn dispatch(
                 }
             };
             state.journal.exec_accepted(&client, &started.job, &args, &key);
-            let wait_until_ms = ych_platform::now_ms().saturating_add(wait.min(ych_proto::MAX_WAIT_MS));
+            let wait = exec_wait_left(wait, received.elapsed());
+            let wait_until_ms = ych_platform::now_ms().saturating_add(wait);
             let mut result = state.jobs.wait(&started.job, wait, view.as_ref()).await;
             if let Ok(res) = &mut result {
                 // Sticky changes commit only when the job finishes within the
@@ -883,4 +897,20 @@ fn hello(state: &State) -> HelloResult {
 #[test]
 fn malformed_empty_args_are_bad_requests() {
     assert!(matches!(parse::<JobListArgs>(b"{"), Err(e) if e.error.code == ErrorCode::BadRequest));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, exec_wait_left};
+
+    #[test]
+    fn exec_wait_counts_the_time_before_the_job_started() {
+        let left = |wait, spent| exec_wait_left(wait, Duration::from_millis(spent));
+        assert_eq!(left(3_000, 0), 3_000);
+        assert_eq!(left(3_000, 1_000), 2_000);
+        assert_eq!(left(3_000, 5_000), 500);
+        assert_eq!(left(200, 1_000), 200);
+        assert_eq!(left(0, 1_000), 0);
+        assert_eq!(left(u64::MAX, 0), ych_proto::MAX_WAIT_MS);
+    }
 }
