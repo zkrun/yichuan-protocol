@@ -22,6 +22,8 @@ struct Harness {
     dir: tempfile::TempDir,
     port: u16,
     daemon: Option<Child>,
+    /// `HOME` of the daemon; `None` inherits the test's.
+    home: Option<PathBuf>,
 }
 
 impl Harness {
@@ -47,19 +49,18 @@ impl Harness {
                  [hosts.t]\nurl = \"https://127.0.0.1:{port}\"\nfp = \"{host_fp}\"\n"
             ),
         )?;
-        let mut h = Harness { dir, port, daemon: None };
+        let mut h = Harness { dir, port, daemon: None, home: None };
         h.start_daemon()?;
         Ok(h)
     }
 
     fn start_daemon(&mut self) -> R {
-        let child = Command::new(YCH)
-            .arg("daemon")
-            .arg(self.dir.path().join("host/daemon.toml"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        self.daemon = Some(child);
+        let mut cmd = Command::new(YCH);
+        cmd.arg("daemon").arg(self.dir.path().join("host/daemon.toml")).stdout(Stdio::null()).stderr(Stdio::null());
+        if let Some(home) = &self.home {
+            cmd.env("HOME", home);
+        }
+        self.daemon = Some(cmd.spawn()?);
         wait_for_port(self.port, Duration::from_secs(10))?;
         Ok(())
     }
@@ -69,12 +70,18 @@ impl Harness {
     }
 }
 
-impl Drop for Harness {
-    fn drop(&mut self) {
+impl Harness {
+    fn stop_daemon(&mut self) {
         if let Some(mut d) = self.daemon.take() {
             let _ = d.kill();
             let _ = d.wait();
         }
+    }
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.stop_daemon();
     }
 }
 
@@ -429,6 +436,45 @@ fn stdio_e2e_lifecycle_and_tools() -> R {
     drop(stdin);
     let status = child.wait()?;
     assert!(status.success(), "ych mcp --stdio exited with {status}");
+    Ok(())
+}
+
+/// A short `wait_secs` limits the waiting, not the start: opening the session
+/// here takes 4 s, and the answer still names the running job.
+#[cfg_attr(windows, ignore = "unix-only: no login environment is captured on Windows")]
+#[test]
+fn exec_with_short_wait_survives_a_slow_start() -> R {
+    let mut h = Harness::start()?;
+    h.stop_daemon();
+    let home = h.dir.path().join("home");
+    std::fs::create_dir(&home)?;
+    std::fs::write(home.join(".bash_profile"), "sleep 4\n")?;
+    h.home = Some(home);
+    h.start_daemon()?;
+    for (wait_secs, session) in [(0, "first"), (1, "second")] {
+        let mut child = Command::new(YCH)
+            .env("YCH_CONFIG", h.config())
+            .arg("mcp")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let started = Instant::now();
+        let call = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {
+                "name": "ych_exec",
+                "arguments": { "host": "t", "session": session, "sh": "sleep 30", "wait_secs": wait_secs }
+            }
+        });
+        writeln!(child.stdin.take().ok_or("no stdin")?, "{call}")?; // then EOF
+        let out = child.wait_with_output()?;
+        let took = started.elapsed();
+        let (meta, _) = parse_header_json(&serde_json::from_slice(&out.stdout)?)?;
+        assert_eq!(meta["state"], "running", "{meta}");
+        assert!(took >= Duration::from_secs(4), "the profile did not run: {took:?}");
+        assert!(took < Duration::from_secs(12), "waited beyond wait_secs: {took:?}");
+    }
     Ok(())
 }
 

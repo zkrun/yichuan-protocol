@@ -662,19 +662,19 @@ impl Client {
 
     /// Run a command with a caller-supplied key and a `wait_ms` fixed by the
     /// caller, not taken from the remaining budget. Retries with the same key
-    /// and the same arguments then send the same request bytes.
+    /// and the same arguments then send the same request bytes. What the budget
+    /// holds beyond `wait` is only for a slow start, not for more waiting.
     pub async fn exec_with_stable_wait(
-        &self,
+        &mut self,
         mut args: ExecArgs,
         idempotency_key: Option<String>,
-        wait_ms: u64,
+        wait: Duration,
     ) -> Result<JobResult, CallError> {
         let view = args.view.clone();
-        args.wait_ms = Some(wait_ms.min(ych_proto::MAX_WAIT_MS));
+        let called = Instant::now();
+        args.wait_ms = Some(u64::try_from(wait.as_millis()).unwrap_or(u64::MAX).min(ych_proto::MAX_WAIT_MS));
         let result: JobResult = self.call_with_key("exec", idempotency_key, || serde_json::to_vec(&args)).await?;
-        if wait_ms == 0 {
-            return Ok(result);
-        }
+        self.limit(wait.saturating_sub(called.elapsed()));
         self.wait_loop(result, view).await
     }
 
