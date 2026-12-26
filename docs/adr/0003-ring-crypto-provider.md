@@ -1,6 +1,6 @@
 # 0003: rustls with the ring provider
 
-- Status: accepted (revisit before P6)
+- Status: accepted (revisited for P6 in ADR-0022: ring stays)
 - Date: 2026-12-14
 
 ## Context
