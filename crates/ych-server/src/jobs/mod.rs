@@ -11,6 +11,7 @@ pub(crate) mod input;
 mod lastline;
 pub(crate) mod lines;
 mod mask;
+mod prune;
 mod pty;
 pub(crate) mod screen;
 mod signal;
@@ -22,6 +23,7 @@ mod test_util;
 use ych_proto::{ErrorBody, ErrorCode};
 
 pub(crate) use exec::Begin;
+pub use prune::{PruneReport, prune_finished_jobs, prune_finished_jobs_at};
 pub use store::JobStore;
 
 pub type ApiResult<T> = Result<T, ErrorBody>;

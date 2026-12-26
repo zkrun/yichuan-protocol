@@ -234,8 +234,7 @@ impl Writer {
             rest = &rest[take..];
         }
         if self.stats_dirty
-            && (self.stats_dirty_bytes >= STATS_FLUSH_BYTES
-                || self.last_stats_flush.elapsed() >= STATS_FLUSH_INTERVAL)
+            && (self.stats_dirty_bytes >= STATS_FLUSH_BYTES || self.last_stats_flush.elapsed() >= STATS_FLUSH_INTERVAL)
         {
             self.flush_stats();
         }
@@ -693,32 +692,32 @@ pub struct Stats {
 fn stats_for_meta(dir: &Path, meta: &LogMeta) -> Stats {
     let log_path = dir.join(seg_log_name(meta.active.id));
     let idx_path = dir.join(seg_idx_name(meta.active.id));
-    let (active_bytes, active_lines, active_stdout, active_stderr) =
-        if let Some(cached) = crate::read_json::<LogStats>(&dir.join(STATS_FILE))
-            && cached.active_id == meta.active.id
-            && cached.active_idx_len.is_multiple_of(RECORD as u64)
-            && let Some(actual_len) = file_len(&log_path)
-            && let Some(actual_idx_len) = file_len(&idx_path)
-            && cached.active_len <= actual_len
-            && cached.active_idx_len <= actual_idx_len
-        {
-            if cached.active_len == actual_len && cached.active_idx_len == actual_idx_len {
-                (cached.active_len, cached.active_newlines, cached.active_stdout, cached.active_stderr)
-            } else {
-                let (delta_bytes, delta_lines) = scan_log_file_from(&log_path, cached.active_len);
-                let (delta_stdout, delta_stderr) = scan_idx_file_from(&idx_path, cached.active_idx_len);
-                (
-                    cached.active_len + delta_bytes,
-                    cached.active_newlines + delta_lines,
-                    cached.active_stdout + delta_stdout,
-                    cached.active_stderr + delta_stderr,
-                )
-            }
+    let (active_bytes, active_lines, active_stdout, active_stderr) = if let Some(cached) =
+        crate::read_json::<LogStats>(&dir.join(STATS_FILE))
+        && cached.active_id == meta.active.id
+        && cached.active_idx_len.is_multiple_of(RECORD as u64)
+        && let Some(actual_len) = file_len(&log_path)
+        && let Some(actual_idx_len) = file_len(&idx_path)
+        && cached.active_len <= actual_len
+        && cached.active_idx_len <= actual_idx_len
+    {
+        if cached.active_len == actual_len && cached.active_idx_len == actual_idx_len {
+            (cached.active_len, cached.active_newlines, cached.active_stdout, cached.active_stderr)
         } else {
-            let (active_bytes, active_lines) = scan_log_file(&log_path);
-            let (active_stdout, active_stderr) = scan_idx_file(&idx_path);
-            (active_bytes, active_lines, active_stdout, active_stderr)
-        };
+            let (delta_bytes, delta_lines) = scan_log_file_from(&log_path, cached.active_len);
+            let (delta_stdout, delta_stderr) = scan_idx_file_from(&idx_path, cached.active_idx_len);
+            (
+                cached.active_len + delta_bytes,
+                cached.active_newlines + delta_lines,
+                cached.active_stdout + delta_stdout,
+                cached.active_stderr + delta_stderr,
+            )
+        }
+    } else {
+        let (active_bytes, active_lines) = scan_log_file(&log_path);
+        let (active_stdout, active_stderr) = scan_idx_file(&idx_path);
+        (active_bytes, active_lines, active_stdout, active_stderr)
+    };
     Stats {
         total: meta.active.start_offset + active_bytes,
         stdout: meta.active.base_stdout + active_stdout,

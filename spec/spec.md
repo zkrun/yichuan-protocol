@@ -214,6 +214,9 @@ After acceptance, an identical replay MUST return the original job's current
 JobResult, waiting as usual even if still running. A different body MUST
 return `422 idempotency_mismatch` with `retry: false` and no side effects.
 Bindings survive daemon restarts and expire only with job retention.
+Retention pruning only removes finished jobs (those with an exit record and
+no longer running) together with their `exec` key bindings so expired keys
+report `404 not_found` on `op.get` and never leave dangling index entries.
 After expiry clients MUST check the outcome before attempting a new job.
 
 ### 7.1 Other mutations and op.get

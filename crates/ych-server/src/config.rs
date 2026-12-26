@@ -6,6 +6,26 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+/// Default retention age for finished jobs in days (`0` disables age pruning).
+pub const DEFAULT_JOB_RETAIN_DAYS: u32 = 30;
+/// Default maximum number of finished jobs to keep (`0` disables count pruning).
+pub const DEFAULT_JOB_RETAIN_MAX: usize = 500;
+
+/// Retention policy for finished jobs and their `exec` idempotency bindings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobRetention {
+    /// Remove finished jobs older than this many days (`0` disables age pruning).
+    pub max_age_days: u32,
+    /// Keep at most this many newest finished jobs (`0` disables count pruning).
+    pub max_finished: usize,
+}
+
+impl Default for JobRetention {
+    fn default() -> Self {
+        Self { max_age_days: DEFAULT_JOB_RETAIN_DAYS, max_finished: DEFAULT_JOB_RETAIN_MAX }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonConfig {
@@ -28,6 +48,12 @@ pub struct DaemonConfig {
     /// Bearer token hashes (spec §6.6). Default: `tokens` next to daemon.toml.
     #[serde(default)]
     pub tokens: Option<PathBuf>,
+    /// Days to retain finished jobs on disk (default 30; 0 disables age pruning).
+    #[serde(default)]
+    pub job_retain_days: Option<u32>,
+    /// Maximum finished jobs to retain on disk (default 500; 0 disables count pruning).
+    #[serde(default)]
+    pub job_retain_max: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -110,6 +136,14 @@ impl DaemonConfig {
     pub fn tokens_path(&self) -> PathBuf {
         self.tokens.clone().unwrap_or_else(|| PathBuf::from("tokens"))
     }
+
+    /// Effective retention policy for finished jobs.
+    pub fn job_retention(&self) -> JobRetention {
+        JobRetention {
+            max_age_days: self.job_retain_days.unwrap_or(DEFAULT_JOB_RETAIN_DAYS),
+            max_finished: self.job_retain_max.unwrap_or(DEFAULT_JOB_RETAIN_MAX),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +187,20 @@ mod tests {
         ] {
             assert!(load_toml(&base_toml(bad)).is_err(), "expected failure for:\n{bad}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn job_retention_defaults_and_overrides() -> Result<()> {
+        let listen = "[[listen]]\naddr = \"127.0.0.1:7023\"\nauth = \"bearer\"\ntls = false\n";
+        let default_cfg = load_toml(&base_toml(listen))?;
+        assert_eq!(default_cfg.job_retention(), JobRetention::default());
+
+        let custom = load_toml(&format!("job_retain_days = 7\njob_retain_max = 100\n{}", base_toml(listen)))?;
+        assert_eq!(custom.job_retention(), JobRetention { max_age_days: 7, max_finished: 100 });
+
+        let disabled = load_toml(&format!("job_retain_days = 0\njob_retain_max = 0\n{}", base_toml(listen)))?;
+        assert_eq!(disabled.job_retention(), JobRetention { max_age_days: 0, max_finished: 0 });
         Ok(())
     }
 }

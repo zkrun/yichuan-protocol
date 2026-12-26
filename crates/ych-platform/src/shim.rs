@@ -1434,10 +1434,8 @@ mod tests {
 
     #[test]
     fn append_log_marks_incomplete_on_write_failure() -> std::io::Result<()> {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+        let nanos =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
         let dir = std::env::temp_dir().join(format!("ych-shim-incomplete-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let limits = crate::joblog::RotationLimits { head_bytes: 16, segment_bytes: 16 };

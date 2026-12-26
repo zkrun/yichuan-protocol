@@ -583,16 +583,14 @@ pub fn run(dir: &Path) -> Result<()> {
                     }
                 }
             });
-            redactor.scrub_stream(&scope, chunks, Policy::RegisteredOnly, |safe| {
-                match log.lock() {
-                    Ok(mut writer) => {
-                        if writer.append(stream, safe).is_err() {
-                            log_failed.store(true, Ordering::SeqCst);
-                        }
-                    }
-                    Err(_) => {
+            redactor.scrub_stream(&scope, chunks, Policy::RegisteredOnly, |safe| match log.lock() {
+                Ok(mut writer) => {
+                    if writer.append(stream, safe).is_err() {
                         log_failed.store(true, Ordering::SeqCst);
                     }
+                }
+                Err(_) => {
+                    log_failed.store(true, Ordering::SeqCst);
                 }
             });
             let _ = tx.send(());
