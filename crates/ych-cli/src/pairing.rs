@@ -107,6 +107,8 @@ impl Code {
 
 /// Installs the latest release; the path must stay valid for old versions.
 const INSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh";
+/// Has the commands for Windows; the heading must stay valid for old versions.
+const README_CONNECT: &str = "https://github.com/zkrun/yichuan-protocol#connect-a-host";
 const TUNNEL_GUIDE: &str = "https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md";
 
 /// Who can connect to an address, as far as the address itself tells.
@@ -161,17 +163,19 @@ fn letter(code: &Code, minutes: u64) -> Result<String> {
     let host = &code.host;
     let check = if cfg!(windows) { "hostname" } else { "uname -a" };
     Ok(format!(
-        "Please connect to my machine \"{host}\" with ych, which runs commands on remote\n\
-         hosts for AI agents: https://github.com/zkrun/yichuan-protocol\n\
+        // One line per sentence: chat windows and terminals wrap by themselves.
+        "Please connect to my machine \"{host}\" with ych, which runs commands on remote hosts for AI agents: \
+         https://github.com/zkrun/yichuan-protocol\n\
          {need}\n\n\
          1. If `ych guide` does not work, install or update ych (Linux):\n   \
-            {INSTALL}\n\
+            {INSTALL}\n   \
+            On Windows use the commands in {README_CONNECT} instead.\n\
          2. Connect. The code works once, for {minutes} minutes:\n   \
             ych join {}\n\
          3. Check it:\n   \
             ych x {host} -- {check}\n\
-         4. Run `ych guide` and follow those rules. Add to your instructions file\n   \
-            (such as AGENTS.md): run commands on {host} with ych; rules: ych guide",
+         4. Run `ych guide` and follow those rules.\n\
+         5. Add to your instructions file (such as AGENTS.md): run commands on {host} with ych; rules: ych guide",
         code.print()
     ))
 }

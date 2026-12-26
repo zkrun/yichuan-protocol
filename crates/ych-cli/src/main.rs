@@ -37,8 +37,8 @@ mod script;
 #[derive(Parser, Debug)]
 #[command(name = "ych", version, about = "驿传 Yichuan: remote execution for AI agents")]
 struct Cli {
-    /// Client config (default: $YCH_CONFIG, else ./.ych/config.toml if it exists, else
-    /// ~/.config/ych/client/config.toml; an empty YCH_CONFIG is ignored)
+    /// Client config: --config, else YCH_CONFIG, else ./.ych/config.toml if it exists, else
+    /// ~/.config/ych/client/config.toml
     #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Print raw JSON results

@@ -9,11 +9,11 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["full"] }
-ych-auth = { version = "0.2.0", path = "../ych-auth" }
-ych-client = { version = "0.2.0", path = "../ych-client" }
-ych-platform = { version = "0.2.0", path = "../ych-platform" }
-ych-proto = { version = "0.2.0", path = "../ych-proto" }
-ych-server = { version = "0.2.0", path = "../ych-server" }
+ych-auth = { version = "0.3.0", path = "../ych-auth" }
+ych-client = { version = "0.3.0", path = "../ych-client" }
+ych-platform = { version = "0.3.0", path = "../ych-platform" }
+ych-proto = { version = "0.3.0", path = "../ych-proto" }
+ych-server = { version = "0.3.0", path = "../ych-server" }
 
 [lints]
 workspace = true

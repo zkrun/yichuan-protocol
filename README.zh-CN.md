@@ -48,7 +48,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.2.0。Linux 和 Windows（x86_64，v0.3.0 起）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.3.0。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -62,7 +62,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 文档
 
-- 让 agent 上手：[使用指南](docs/AGENT.zh-CN.md)，另有[英文版](docs/AGENT.md)。
+- 让 agent 上手：`ych guide`，也就是[使用指南](docs/AGENT.zh-CN.md)，另有[英文版](docs/AGENT.md)。
 - 协议：[spec/spec.md](spec/spec.md)（英文）。设计决定：[docs/adr/](docs/adr/)（英文）。
 - 自己写客户端：[docs/client.md](docs/client.md)（英文，用 `curl` 讲解）和一个很小的
   [Python 示例](examples/python/ych_core.py)。
@@ -72,90 +72,82 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-两边各一条命令。主机要是带 systemd 的 Linux，你能用 `sudo`。
+主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要是带 systemd 的 Linux，你能用
+`sudo`；请在终端里运行，sudo 可能要问你密码。
 
-**先确认 agent 的机器能连到主机**，再选第 2 步在主机上运行的命令：
-
-| 你的情况 | 主机上运行 |
-|---|---|
-| 两边在同一个 Tailscale 网络（最省事）或同一个内网 | `ych up` |
-| 主机有公网地址，能在防火墙和云控制台放行 TCP 7022 | `ych up --addr 公网地址` |
-| 主机开不了端口，或 agent 只能访问 HTTPS | [先设好隧道](deploy/cloudflare.md)，再 `ych up --url https://…`（v0.3.0 起） |
-
-云主机自己看到的往往只是内网地址，不加参数的 `ych up` 就会用它，外面的机器连不上。
-
-1. **在 agent 的机器上**装好 `ych`。Linux（x86_64 或 aarch64，不限发行版）下载一个文件就行，
-   `~/.local/bin` 要在 `PATH` 里：
+1. **在主机上**，用将来执行命令的那个账号登录，运行：
 
    ```sh
-   f=ych-linux-$(uname -m)
-   base=https://github.com/zkrun/yichuan-protocol/releases/latest/download
-   curl -fLO "$base/$f" && curl -fLO "$base/SHA256SUMS"
-   sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
+   curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
-   Windows（x86_64，v0.3.0 起）在 PowerShell 里运行下面的命令，它会下载一个文件，核对校验和，
-   再装到当前账号下：
+   它下载最新版并核对校验值，把 `ych` 放进 `~/.local/bin`，再装好服务。
+   **agent 的机器要能连到主机**，按你的情况换掉末尾的 `up`：
 
-   ```powershell
-   $f = 'ych-windows-x86_64.exe'
-   $base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
-   $dir = "$env:LOCALAPPDATA\Programs\ych"
-   $ProgressPreference = 'SilentlyContinue'
-   Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
-   Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
-   $want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
-   if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
-     New-Item -ItemType Directory -Force $dir | Out-Null
-     Move-Item -Force $f "$dir\ych.exe"
-     $env:Path += ";$dir"
-     ych --version
-   } else { Write-Error 'Checksum mismatch: nothing was installed.' }
-   ```
+   | 你的情况 | 末尾写 |
+   |---|---|
+   | 两边在同一个 Tailscale 网络（最省事）或同一个内网 | `up` |
+   | 主机有公网地址，能在防火墙和云控制台放行 TCP 7022 | `up --addr 公网地址` |
+   | 主机开不了端口，或 agent 只能访问 HTTPS | [先设好隧道](deploy/cloudflare.md)，再用 `up --url https://…` |
 
-   这个窗口里已经能用 `ych`。想以后也能用，在 Windows 设置里把 `%LOCALAPPDATA%\Programs\ych`
-   加进用户的 `PATH`。
+   云主机自己看到的往往只是内网地址，外面的机器连不上；这时 `ych up` 会提醒你。
 
-   其他系统用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。macOS 没有测试过。
+2. **把打印出来的信发给 agent。** 信里写了怎么安装、怎么接入、规则在哪里看（`ych guide`）。
+   配对码 10 分钟内有效，只能用一次。
 
-   ```sh
-   git clone https://github.com/zkrun/yichuan-protocol.git
-   cd yichuan-protocol
-   cargo install --locked --path crates/ych-cli
-   ```
+接好之后：
 
-2. **在主机上**，用将来执行命令的那个账号登录，运行：
+- **换个目录也能用。** 主机信息和私钥存在 `~/.config/ych/client/`。`ych` 用哪份配置：先看
+  `--config`，再看 `YCH_CONFIG`，再看当前目录的 `./.ych/config.toml`（存在才用），最后是
+  `~/.config/ych/client/config.toml`。沙箱只保留工作目录的话，让
+  agent 用 `ych join --here` 存进当前目录的 `.ych/`，并且不要把它提交到 git。
+- **再接一个 agent：** 在主机上运行 `ych pair`，会打印一封新的信。
+- **谁能用这台主机：** `ych clients` 列出来，`ych revoke 名字` 撤销，立刻生效。agent 说配对码已被
+  用过，而你没给过别人，就在这里撤销不认识的那个。
+- **升级：** agent 的机器上再运行一次安装脚本，主机上把末尾换成 `up --no-code`。已接入的 agent
+  和运行中的作业不受影响。
+- **卸载：** 主机上运行 `ych uninstall`；加 `--purge` 会停掉作业，连密钥和历史一起删除。
 
-   ```sh
-   curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
-   chmod +x ych && ./ych up      # 或上表里带参数的写法
-   ```
+**不想把脚本直接交给 `sh`：** 从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载
+对应的文件和 `SHA256SUMS`，核对后自己放好，再运行 `ych up`。脚本在
+[deploy/install.sh](deploy/install.sh)。
 
-   它会装好服务（sudo 可能会问你密码），给出一行带配对码的 `ych join`。配对码 10 分钟内
-   有效，只能用一次。以后再接别的 agent，运行 `~/.config/ych/ych pair`。
+**agent 的机器是 Windows（x86_64）：** 信里的第 1 步换成在 PowerShell 里运行下面的命令，升级也用它。
+它会下载一个文件，核对校验和，再装到当前账号下：
 
-3. **在 agent 的机器上**，回到 agent 干活的目录，运行那一行并确认。`--as` 是你给主机取的名字。
+```powershell
+$f = 'ych-windows-x86_64.exe'
+$base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
+$dir = "$env:LOCALAPPDATA\Programs\ych"
+$ProgressPreference = 'SilentlyContinue'
+Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
+Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
+$want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
+if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Move-Item -Force $f "$dir\ych.exe"
+  $env:Path += ";$dir"
+  ych --version
+} else { Write-Error 'Checksum mismatch: nothing was installed.' }
+```
 
-   ```sh
-   ych join ychp1,… --as demo
-   ych x demo -- uname -a
-   ```
+这个窗口里已经能用 `ych`。想以后也能用，在 Windows 设置里把 `%LOCALAPPDATA%\Programs\ych` 加进
+用户的 `PATH`。
 
-4. 不要把 `.ych/` 提交到 git，里面有主机条目和你的私钥。`ych` 只在当前目录找它；要在别的
-   目录使用，把环境变量 `YCH_CONFIG` 设成 `.ych/config.toml` 的完整路径。
+**其他系统：** 用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。macOS 没有测试过。
 
-5. 让 agent 读[使用指南](docs/AGENT.zh-CN.md)，并在自己的说明文件（例如 `AGENTS.md` 或
-   `CLAUDE.md`）里记下：在这台主机上执行命令都用 `ych`。
+```sh
+git clone https://github.com/zkrun/yichuan-protocol.git
+cd yichuan-protocol
+cargo install --locked --path crates/ych-cli
+```
 
-如果配对码被别人抢先用了，你的 agent 会接入失败：在主机的 `~/.config/ych/authorized_clients`
-里删掉不认识的那一行，再重启 `ychd.service`。
-
-**用 SSH 代替第 2、3 步：** agent 的机器已经能用密钥登录主机，而且那里的 `sudo` 不用输密码时，
+**已经有 SSH：** agent 的机器已经能用密钥登录主机，而且那里的 `sudo` 不用输密码时，
 一条 `ych enroll demo --via-ssh me@server` 就够了。它把本机的 `ych` 传过去；本机不是 Linux，或者
 两边 CPU 架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机对应的文件，加上 `--binary 文件`。
 
 Windows 主机见 [deploy/windows.md](deploy/windows.md)；只能访问 HTTPS 的沙箱见
-[deploy/cloudflare.md](deploy/cloudflare.md)（英文），配好后在主机上运行 `ych pair --url https://…`。
+[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
 
 ## 在本机试一遍
 

@@ -268,12 +268,12 @@ tbody td { width: 42%; }
 .finish a { color: var(--letter); }
 .finish .lead { margin-bottom: 1.25rem; color: var(--on-field-soft); }
 .finish pre { background: #06281d; }
-/* 写给 agent 的信：一张大邮票，点一下全选 */
+/* 写给 agent 的信：一张大邮票 */
 .send { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2.5rem clamp(2rem, 5vw, 4rem); align-items: start; margin-top: clamp(2rem, 5vw, 3rem); }
 .finish .note {
   --hole: var(--field) 5.5px, transparent 6px;
   padding: 2.1rem 2.25rem; border-radius: 0; color: #1c2a12; font-size: 1rem; line-height: 1.85;
-  white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; cursor: copy;
+  white-space: pre-wrap; overflow-wrap: anywhere;
   background:
     radial-gradient(circle at 0 50%, var(--hole)) 0 0 / 6px 20px no-repeat round,
     radial-gradient(circle at 100% 50%, var(--hole)) 100% 0 / 6px 20px no-repeat round,

@@ -54,8 +54,8 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.2.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
-for Linux and, from v0.3.0, Windows (x86_64); other systems build from source.
+Early: version 0.3.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
 |---|---|
@@ -82,102 +82,93 @@ host.
 
 ## Connect a host
 
-Two commands, one on each side. You need a Linux host with systemd where you can
-use `sudo`.
+Run one command on the host and send the letter it prints to your agent. The host
+must be Linux with systemd, and you need `sudo` there: run the command in a terminal,
+where sudo can ask for your password.
 
-**First make sure that the agent's machine can connect to the host.** That decides
-the command for step 2:
-
-| Your case | Run on the host |
-|---|---|
-| Both on the same tailnet (easiest) or the same local network | `ych up` |
-| The host has a public address, and you can open TCP port 7022 in its firewall and cloud rules | `ych up --addr PUBLIC_ADDRESS` |
-| No port can be opened, or the agent can only use HTTPS | [set up a tunnel](deploy/cloudflare.md), then `ych up --url https://…` (from v0.3.0) |
-
-A cloud host often knows only its private address. Plain `ych up` then uses that
-one, and machines outside its network cannot connect.
-
-1. **On the agent's machine,** install `ych`. On Linux (x86_64 or aarch64, any distribution)
-   download one file; `~/.local/bin` must be on your `PATH`:
+1. **On the host,** logged in as the account the agent's commands shall use:
 
    ```sh
-   f=ych-linux-$(uname -m)
-   base=https://github.com/zkrun/yichuan-protocol/releases/latest/download
-   curl -fLO "$base/$f" && curl -fLO "$base/SHA256SUMS"
-   sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
+   curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
-   On Windows (x86_64, from v0.3.0), in PowerShell. It downloads one file, compares
-   it with its checksum and installs it for your account:
+   It downloads the latest release, checks it against its checksum, puts `ych` in
+   `~/.local/bin` and installs the service.
+   **The agent's machine must be able to connect to the host.** Change the `up` at
+   the end to fit your case:
 
-   ```powershell
-   $f = 'ych-windows-x86_64.exe'
-   $base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
-   $dir = "$env:LOCALAPPDATA\Programs\ych"
-   $ProgressPreference = 'SilentlyContinue'
-   Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
-   Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
-   $want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
-   if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
-     New-Item -ItemType Directory -Force $dir | Out-Null
-     Move-Item -Force $f "$dir\ych.exe"
-     $env:Path += ";$dir"
-     ych --version
-   } else { Write-Error 'Checksum mismatch: nothing was installed.' }
-   ```
+   | Your case | Ending |
+   |---|---|
+   | Both on the same tailnet (easiest) or the same local network | `up` |
+   | The host has a public address, and you can open TCP port 7022 in its firewall and cloud rules | `up --addr PUBLIC_ADDRESS` |
+   | No port can be opened, or the agent can only use HTTPS | [set up a tunnel](deploy/cloudflare.md), then `up --url https://…` |
 
-   `ych` is then found in this window. To keep it, add `%LOCALAPPDATA%\Programs\ych`
-   to your user `PATH` in the Windows settings.
+   A cloud host often knows only its private address, which machines outside cannot
+   reach; `ych up` warns you about that.
 
-   Elsewhere, build it with the Rust toolchain. The first build takes a while: run
-   it in the background if your tool calls have a time limit. macOS is not tested.
+2. **Send the letter to your agent.** It says how to install, how to join and where
+   the rules are (`ych guide`). The code in it works once, for 10 minutes.
 
-   ```sh
-   git clone https://github.com/zkrun/yichuan-protocol.git
-   cd yichuan-protocol
-   cargo install --locked --path crates/ych-cli
-   ```
+Afterwards:
 
-2. **On the host,** logged in as the account the agent's commands shall use:
+- **It works from every directory.** The host entry and the private key are in
+  `~/.config/ych/client/`. Which config `ych` uses: `--config`, else `YCH_CONFIG`, else
+  `./.ych/config.toml` if it exists, else `~/.config/ych/client/config.toml`. If a
+  sandbox keeps only its working directory, have the agent use `ych join --here`: that
+  saves to `.ych/` there. Keep it out of git.
+- **One more agent:** `ych pair` on the host prints a new letter.
+- **Who can use this host:** `ych clients` lists them, `ych revoke NAME` removes one
+  at once. If your agent says that the code was already used and you gave it to
+  nobody else, revoke the client you do not know.
+- **Update:** run the install script again on the agent's machine; on the host, end
+  it with `up --no-code`. Connected agents and running jobs are not affected.
+- **Remove:** `ych uninstall` on the host. With `--purge` it also stops all jobs and
+  deletes keys and history.
 
-   ```sh
-   curl -fLo ych https://github.com/zkrun/yichuan-protocol/releases/latest/download/ych-linux-$(uname -m)
-   chmod +x ych && ./ych up      # or with the option from the table
-   ```
+**If you do not pipe scripts into `sh`:** download the file for your machine and
+`SHA256SUMS` from [Releases](https://github.com/zkrun/yichuan-protocol/releases), check
+it, put it in place and run `ych up`. The script is [deploy/install.sh](deploy/install.sh).
 
-   It installs the service (sudo may ask for your password) and prints a
-   `ych join` line with a pairing code. The code works once, for 10 minutes.
-   Another agent later: `~/.config/ych/ych pair`.
+**If the agent's machine runs Windows** (x86_64): install or update with these commands in
+PowerShell instead of the first step in the letter. They download one file, compare it
+with its checksum and install it for your account:
 
-3. **On the agent's machine,** in the directory the agent works in, run that line
-   and check it. `--as` sets the name you use for the host.
+```powershell
+$f = 'ych-windows-x86_64.exe'
+$base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
+$dir = "$env:LOCALAPPDATA\Programs\ych"
+$ProgressPreference = 'SilentlyContinue'
+Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
+Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
+$want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
+if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Move-Item -Force $f "$dir\ych.exe"
+  $env:Path += ";$dir"
+  ych --version
+} else { Write-Error 'Checksum mismatch: nothing was installed.' }
+```
 
-   ```sh
-   ych join ychp1,… --as demo
-   ych x demo -- uname -a
-   ```
+`ych` is then found in this window. To keep it, add `%LOCALAPPDATA%\Programs\ych` to your
+user `PATH` in the Windows settings.
 
-4. Keep `.ych/` out of git: it holds the host entry and your private key. `ych`
-   looks for it in the current directory; set `YCH_CONFIG` to the full path of
-   `.ych/config.toml` to use it from elsewhere.
+**On other systems:** build with the Rust toolchain. The first build takes a while: run
+it in the background if your tool calls have a time limit. macOS is not tested.
 
-5. Have the agent read [docs/AGENT.md](docs/AGENT.md) and note in its own
-   instructions file (such as `AGENTS.md` or `CLAUDE.md`) that commands on this
-   host go through `ych`.
+```sh
+git clone https://github.com/zkrun/yichuan-protocol.git
+cd yichuan-protocol
+cargo install --locked --path crates/ych-cli
+```
 
-If the code was used by someone else, `ych join` fails for your agent: remove the
-unknown entry from `~/.config/ych/authorized_clients` on the host and restart
-`ychd.service`.
-
-**With SSH instead of steps 2 and 3:** if the agent's machine already logs in with
+**If you already have SSH:** if the agent's machine already logs in with
 a key and `sudo` needs no password there, `ych enroll demo --via-ssh me@server` does
 both. It sends its own executable; if the client is not Linux, or the CPU differs,
 download the file for the host from
 [Releases](https://github.com/zkrun/yichuan-protocol/releases) and add `--binary FILE`.
 
 Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
-only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md), then
-`ych pair --url https://…` on the host.
+only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
 
 ## Try it locally
 
