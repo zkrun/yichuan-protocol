@@ -670,7 +670,7 @@ fn prepare_state_dir(state_dir: &Path) -> Result<()> {
     #[cfg(windows)]
     {
         ych_platform::windows::acl::prepare_private_root(state_dir)?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(windows))]
     {
