@@ -415,7 +415,7 @@ async fn serve_relay(
             let mut dial =
                 ych_relay::RelayDialConfig::new(relay.url.clone(), token.clone(), ych_relay::RelayRole::Host)
                     .with_room(relay.room.clone());
-            dial.proxy = ych_relay::client::ambient_http_proxy();
+            dial.proxy = ych_relay::ambient_proxy(&relay.url);
             dial
         };
         let acceptor = acceptor.clone();
@@ -424,6 +424,7 @@ async fn serve_relay(
             let mut backoff = Duration::from_millis(200);
             const MAX_BACKOFF: Duration = Duration::from_secs(5);
             loop {
+                let started = std::time::Instant::now();
                 match ych_relay::connect(&dial_cfg).await {
                     Ok(stream) => {
                         backoff = Duration::from_millis(200);
@@ -438,8 +439,10 @@ async fn serve_relay(
                             serve_key_stream(stream, acceptor, state, permit).await;
                         });
                     }
+                    // The end of a normal wait without a client: connect again now.
+                    Err(_) if started.elapsed() >= Duration::from_secs(60) => backoff = Duration::from_millis(200),
                     Err(e) => {
-                        eprintln!("ychd: relay {} reconnect in {}ms: {e}", dial_cfg.url, backoff.as_millis());
+                        eprintln!("ychd: relay {} reconnect in {}ms: {e:#}", dial_cfg.url, backoff.as_millis());
                         tokio::time::sleep(backoff).await;
                         backoff = (backoff * 2).min(MAX_BACKOFF);
                     }

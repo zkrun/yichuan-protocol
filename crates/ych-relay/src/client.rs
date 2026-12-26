@@ -129,26 +129,40 @@ async fn dial_tcp(cfg: &RelayDialConfig, host: &str, port: u16, use_tls: bool) -
 }
 
 fn annotate_proxy_failure(err: anyhow::Error, cfg: &RelayDialConfig) -> anyhow::Error {
-    if cfg.proxy.as_ref().is_some_and(|p| !p.trim().is_empty()) {
-        return err;
-    }
-    if ambient_http_proxy().is_some() {
-        return anyhow!("{err:#}; set hosts.*.proxy to an http:// CONNECT proxy (relay dials wss:// through it)");
+    if cfg.proxy.is_none() && cfg.url.starts_with("wss") && PROXY_VARS.iter().any(|name| env_var(name).is_some()) {
+        return err.context("the proxy in the environment is not used for this relay (NO_PROXY, or not http://)");
     }
     err
 }
 
-/// Pick an HTTP proxy URL from the environment for outbound `wss://` dials.
-pub fn ambient_http_proxy() -> Option<String> {
-    for key in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"] {
-        if let Ok(v) = std::env::var(key) {
-            let t = v.trim();
-            if !t.is_empty() {
-                return Some(t.to_owned());
-            }
-        }
+const PROXY_VARS: [&str; 6] = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"];
+
+fn env_var(name: &str) -> Option<String> {
+    std::env::var(name).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+}
+
+/// The HTTP proxy that the environment names for a `wss://` relay, unless
+/// `NO_PROXY` lists the relay's host. Other kinds, such as SOCKS, are skipped.
+pub fn ambient_proxy(relay_url: &str) -> Option<String> {
+    pick_proxy(relay_url, env_var)
+}
+
+fn pick_proxy(relay_url: &str, var: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let relay = url::Url::parse(relay_url).ok()?;
+    let host = relay.host_str()?.to_ascii_lowercase();
+    let excluded = var("NO_PROXY").or_else(|| var("no_proxy")).is_some_and(|list| {
+        list.split(',').map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase()).any(|e| {
+            e == "*" || (!e.is_empty() && (host == e || host.strip_suffix(&e).is_some_and(|rest| rest.ends_with('.'))))
+        })
+    });
+    if excluded {
+        return None;
     }
-    None
+    PROXY_VARS
+        .iter()
+        .filter_map(|name| var(name))
+        .map(|v| if v.contains("://") { v } else { format!("http://{v}") })
+        .find(|v| v.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://")))
 }
 
 async fn http_connect_proxy(
@@ -171,8 +185,10 @@ async fn http_connect_proxy(
     let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Connection: Keep-Alive\r\n");
     if !proxy.username().is_empty() {
         let pass = proxy.password().unwrap_or("");
-        let token = basic_auth_token(proxy.username(), pass);
-        req.push_str(&format!("Proxy-Authorization: Basic {token}\r\n"));
+        let mut login = percent_decode(proxy.username());
+        login.push(b':');
+        login.extend(percent_decode(pass));
+        req.push_str(&format!("Proxy-Authorization: Basic {}\r\n", base64_encode(&login)));
     }
     req.push_str("\r\n");
     tokio::time::timeout(timeout, stream.write_all(req.as_bytes()))
@@ -211,8 +227,22 @@ fn find_header_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
 }
 
-fn basic_auth_token(user: &str, pass: &str) -> String {
-    base64_encode(format!("{user}:{pass}").as_bytes())
+/// User and password as they are, not as the URL writes them (`%40` is `@`).
+fn percent_decode(text: &str) -> Vec<u8> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
+        if let (b'%', Some(high), Some(low)) = (bytes[i], hex(i + 1), hex(i + 2)) {
+            out.push((high * 16 + low) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn base64_encode(input: &[u8]) -> String {
@@ -511,6 +541,55 @@ mod tests {
                 .await;
         });
         Ok((url, stop_tx, stats))
+    }
+
+    #[test]
+    fn proxy_from_the_environment() {
+        let pick = |vars: &[(&str, &str)]| {
+            pick_proxy("wss://relay.example.com/v1/relay", |name| {
+                vars.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).to_owned())
+            })
+        };
+        assert_eq!(pick(&[]), None);
+        assert_eq!(pick(&[("HTTPS_PROXY", "http://p:3128")]).as_deref(), Some("http://p:3128"));
+        assert_eq!(pick(&[("https_proxy", "p:3128")]).as_deref(), Some("http://p:3128"));
+        assert_eq!(pick(&[("ALL_PROXY", "socks5://p:1080")]), None);
+        for listed in ["relay.example.com", "a.test, .example.com", "example.com", "*"] {
+            assert_eq!(pick(&[("HTTPS_PROXY", "http://p:3128"), ("NO_PROXY", listed)]), None, "{listed}");
+        }
+        for other in ["ample.com", "relay.example.org", ""] {
+            assert!(pick(&[("HTTPS_PROXY", "http://p:3128"), ("NO_PROXY", other)]).is_some(), "{other}");
+        }
+    }
+
+    /// The tunnel goes through CONNECT, with the login decoded from the URL.
+    #[tokio::test]
+    async fn dials_through_an_http_proxy() -> Result<()> {
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let url = format!("http://me:a%40b@{}", proxy.local_addr()?);
+        let dial =
+            tokio::spawn(
+                async move { http_connect_proxy(&url, "relay.example.com", 443, Duration::from_secs(5)).await },
+            );
+        let (mut conn, _) = proxy.accept().await?;
+        let mut head = Vec::new();
+        while find_header_end(&head).is_none() {
+            let mut buf = [0u8; 256];
+            let n = conn.read(&mut buf).await?;
+            anyhow::ensure!(n > 0, "proxy request cut off");
+            head.extend_from_slice(&buf[..n]);
+        }
+        let head = String::from_utf8(head)?;
+        assert!(head.starts_with("CONNECT relay.example.com:443 HTTP/1.1\r\n"), "{head}");
+        // base64("me:a@b")
+        assert!(head.contains("Proxy-Authorization: Basic bWU6YUBi\r\n"), "{head}");
+        conn.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await?;
+        let mut tunnel = dial.await??;
+        conn.write_all(b"through").await?;
+        let mut buf = [0u8; 7];
+        tunnel.read_exact(&mut buf).await?;
+        assert_eq!(&buf, b"through");
+        Ok(())
     }
 
     #[tokio::test]

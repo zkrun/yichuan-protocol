@@ -12,7 +12,7 @@ pub mod config;
 pub mod invite;
 pub mod server;
 
-pub use client::{RelayDialConfig, connect};
+pub use client::{RelayDialConfig, ambient_proxy, connect};
 pub use config::{RelayRole, RelayServerConfig, RoomConfig};
 pub use invite::RelayInvite;
 pub use server::{RelayServer, RelayStats};

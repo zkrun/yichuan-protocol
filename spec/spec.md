@@ -1854,8 +1854,10 @@ TLS itself.
     and `key` are required. Plain `ws://` is permitted only on loopback; all
     other relay URLs MUST use `wss://`. Outbound `wss://` dials MAY use an
     HTTP CONNECT proxy from `proxy` on the host entry or from `HTTPS_PROXY` /
-    `HTTP_PROXY` / `ALL_PROXY` (and lowercase forms). Loopback `ws://` never
-    uses a proxy.
+    `HTTP_PROXY` / `ALL_PROXY` (and lowercase forms), unless `NO_PROXY` lists
+    the relay's host. Loopback `ws://` never uses a proxy. A client gives up
+    a paired host that does not answer its TLS ClientHello within 10 s and
+    connects again within its budget.
 
 - **Three-step setup.** No configuration file has to be written by hand.
   1. On the relay: `ych relay init --url wss://...` writes `relay.toml`

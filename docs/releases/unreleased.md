@@ -12,3 +12,10 @@ both limits off. `ych prune` uses the same defaults and the same 24-hour floor.
 
 `ych mcp` gives an MCP client ten tools for commands, jobs and text files on the
 hosts in its ych config, over stdio or HTTP. See `docs/mcp.md`.
+
+## Relay (PR #16)
+
+`ych relay` lets a host and a client that can only connect outwards meet at a
+relay you run yourself. It forwards encrypted bytes and cannot read or forge
+requests (ADR-0022, spec §20). Setup: `ych relay init`, `ych up --relay`,
+`ych join`. Prefer Tailscale, an open port or `ych up --url` where they work.

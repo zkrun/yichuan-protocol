@@ -313,8 +313,11 @@ impl Client {
                 // Ready wait is capped by the call budget; leave a little for TLS.
                 let tls_slop = Duration::from_secs(2).min(budget / 4);
                 dial.ready_timeout = dial.ready_timeout.min(budget.saturating_sub(tls_slop));
-                dial.proxy =
-                    entry.proxy.clone().filter(|p| !p.trim().is_empty()).or_else(ych_relay::client::ambient_http_proxy);
+                dial.proxy = entry
+                    .proxy
+                    .clone()
+                    .filter(|p| !p.trim().is_empty())
+                    .or_else(|| ych_relay::ambient_proxy(relay_url));
                 dial
             };
             // reqwest connect covers local accept + relay ready wait + tunnel TLS,
