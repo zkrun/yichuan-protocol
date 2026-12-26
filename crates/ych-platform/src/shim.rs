@@ -620,6 +620,7 @@ pub fn run(dir: &Path) -> Result<()> {
     };
 
     // Readers: one thread per stream; each reports when it reaches EOF.
+    let log_failed = Arc::new(AtomicBool::new(false));
     let (eof_tx, eof_rx) = mpsc::channel::<()>();
     let mut readers = Vec::new();
     let streams: [(Option<Box<dyn Read + Send>>, u8); 2] = [
@@ -629,6 +630,7 @@ pub fn run(dir: &Path) -> Result<()> {
     for (pipe, stream) in streams {
         let Some(mut pipe) = pipe else { continue };
         let log = Arc::clone(&log);
+        let log_failed = Arc::clone(&log_failed);
         let tx = eof_tx.clone();
         let redactor = Arc::clone(&redactor);
         let scope = scope.clone();
@@ -648,9 +650,7 @@ pub fn run(dir: &Path) -> Result<()> {
                 }
             });
             redactor.scrub_stream(&scope, chunks, Policy::RegisteredOnly, |safe| {
-                if let Ok(mut w) = log.lock() {
-                    let _ = w.append(stream, safe);
-                }
+                append_log(&log, stream, safe, &log_failed);
             });
             let _ = tx.send(());
         }));
@@ -693,10 +693,8 @@ pub fn run(dir: &Path) -> Result<()> {
             // afterwards (spec §12).
             let status = reap_and_finish(&mut child, &err_finished)?;
             let _ = err_done_tx.send(());
-            if let Ok(mut w) = log.lock() {
-                let msg = mask(&format!("ych: background processes were not cleaned up ({e})\n"));
-                let _ = w.append(STDERR, msg.as_bytes());
-            }
+            let msg = mask(&format!("ych: background processes were not cleaned up ({e})\n"));
+            append_log(&log, STDERR, msg.as_bytes(), &log_failed);
             (None, err_timed_out.load(Ordering::SeqCst), Some(status))
         }
     };
@@ -736,7 +734,7 @@ pub fn run(dir: &Path) -> Result<()> {
         end_ms: crate::now_ms(),
         error: None,
         stopped,
-        output_incomplete: false,
+        output_incomplete: log_failed.load(Ordering::SeqCst),
     })?;
     if eof == readers.len() {
         for r in readers {
@@ -744,6 +742,25 @@ pub fn run(dir: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn append_log(
+    log: &std::sync::Mutex<crate::joblog::Writer>,
+    stream: u8,
+    data: &[u8],
+    failed: &std::sync::atomic::AtomicBool,
+) {
+    match log.lock() {
+        Ok(mut w) => {
+            if w.append(stream, data).is_err() {
+                failed.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        Err(_) => {
+            failed.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
 }
 
 #[cfg(not(unix))]
@@ -1409,6 +1426,35 @@ mod tests {
         reap_and_finish(&mut child, &finished)?;
         let grabs = watcher.join().map_err(|_| std::io::Error::other("watcher panicked"))?;
         assert!(grabs > 10, "timer side was starved: {grabs} lock acquisitions");
+        Ok(())
+    }
+
+    #[test]
+    fn append_log_marks_incomplete_on_write_failure() -> std::io::Result<()> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("ych-shim-incomplete-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let limits = crate::joblog::RotationLimits { head_bytes: 16, segment_bytes: 16 };
+        let log = Mutex::new(crate::joblog::Writer::create_with_limits(&dir, limits)?);
+        let failed = AtomicBool::new(false);
+
+        // First segment fills cleanly; output_incomplete stays false.
+        super::append_log(&log, crate::joblog::STDOUT, b"0123456789abcdef", &failed);
+        assert!(!failed.load(Ordering::SeqCst));
+
+        // Block rotation to seg-1.log by placing a directory at its path.
+        std::fs::create_dir(dir.join("seg-1.log"))?;
+        super::append_log(&log, crate::joblog::STDOUT, b"overflow", &failed);
+        assert!(failed.load(Ordering::SeqCst), "log write failure must mark output_incomplete");
+
+        // Subsequent writes stay marked incomplete without panicking.
+        super::append_log(&log, crate::joblog::STDERR, b"more", &failed);
+        assert!(failed.load(Ordering::SeqCst));
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

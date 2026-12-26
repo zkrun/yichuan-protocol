@@ -356,8 +356,8 @@ is `awaiting_input` (§12.10).
   untrusted: ["out.view", "cwd", ...] }
 ```
 - `out.incomplete` (rev 4) is true when a terminal job became final before
-  its output pipe was confirmed to have reached its end (§12.12); the log
-  may lack its last bytes.
+  its output pipe was confirmed to have reached its end (§12.12), or when
+  writing the job log failed; the log may lack its last bytes.
 - `input` (rev 4) is present for jobs started with `stdin: "pipe"` or
   `pty`: `open` is false once `eof` was delivered, the pipe broke or the
   job is final; `queued` counts accepted `job.input` calls not yet fully
