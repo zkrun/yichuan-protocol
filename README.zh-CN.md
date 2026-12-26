@@ -74,8 +74,15 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要是带 systemd 的 Linux，你能用
-`sudo`；请在终端里运行，sudo 可能要问你密码。
+主机上的 AI 可以替你做：把[介绍页上的那段话](https://yichuan-protocol.pages.dev/#start)发给它，
+再把它给你的信转给要连进来的 agent。自己动手也是这几步。
+
+**给执行安装的 AI：** 先看系统。Windows 按 [Windows 主机](#windows-主机)做，带 systemd 的 Linux 按
+下面做，macOS 没有测试过。用平时的账号运行，不要在前面加 `sudo`；`sudo` 要密码而你没有终端可输时，
+把命令交给使用者自己运行。信里的配对码等于这个账号的全部权限：原样交给使用者，不要自己用，也不要
+发到别处。
+
+Linux 主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要有 systemd，你能用 `sudo`。
 
 1. **在主机上**，用将来执行命令的那个账号登录，运行：
 
@@ -149,8 +156,32 @@ cargo install --locked --path crates/ych-cli
 一条 `ych enroll demo --via-ssh me@server` 就够了。它把本机的 `ych` 传过去；本机不是 Linux，或者
 两边 CPU 架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机对应的文件，加上 `--binary 文件`。
 
-Windows 主机见 [deploy/windows.md](deploy/windows.md)；只能访问 HTTPS 的沙箱见
-[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+只能访问 HTTPS 的沙箱见 [deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+
+### Windows 主机
+
+Windows 10/11（x86_64）。Windows 上没有 `ych up`，分四步；第 1、2、4 步可以交给主机上的 AI。
+
+1. 在 PowerShell 里运行上面“agent 的机器是 Windows”那段命令，装好 `ych`。
+2. 装服务。用将来执行命令的那个账号运行；会弹出管理员确认窗口，由你点“是”，不用输入
+   Windows 密码：
+
+   ```powershell
+   $s = "$env:TEMP\ych-install.ps1"
+   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
+   $p.ExitCode
+   ```
+
+   输出 `0` 表示装好了。其他数字表示失败：打开管理员 PowerShell，直接运行这个脚本，就能看到原因。
+3. 设一个 HTTPS 隧道，把公网地址转到 `http://127.0.0.1:7023`，做法见
+   [deploy/windows.md](deploy/windows.md) 的 cloudflared 一节。需要你自己的域名和 Cloudflare 账号。
+4. 运行下面的命令，把打印的信发给要连进来的 agent：
+   `& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://你的隧道地址`
+
+作业用不了 Windows 里保存的登录凭据，例如 Git Credential Manager；原因和其他限制见
+[deploy/windows.md](deploy/windows.md)。
 
 ## 在本机试一遍
 

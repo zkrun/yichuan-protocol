@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-7.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-8.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -228,10 +228,16 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <div class="wrap">
   <div class="on-line last-leg">
   <h2>交给 agent 来装</h2>
-  <p class="lead">在主机上运行一条命令，它会装好服务，打印一封信。把信原样发给 agent，剩下的它自己来。不用给它 SSH 密钥。</p>
+  <p class="lead">先让主机上的 AI 装好服务，它会给你一封信。把信转给要连进来的 agent，两边就接上了。不用给 SSH 密钥。</p>
   <div class="byhand">
-    <h3>在主机上</h3>
-<pre tabindex="0" aria-label="在主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
+    <h3>发给主机上的 AI</h3>
+<pre class="ask-ai" tabindex="0" aria-label="发给主机上的 AI 的话"><code><span class="cmd">请把这台电脑装成驿传主机，让我的另一个 agent 能连进来执行命令。
+步骤在这里，Linux 和 Windows 都有：https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
+看“接上一台主机”一节。先弄清对方怎么连到这台电脑，拿不准就问我。
+需要密码或管理员权限时告诉我，由我来确认。
+最后把 ych 打印的信原样给我，不要自己用里面的配对码。</span></code></pre>
+    <p class="tip">主机上没有 AI？Linux 上自己运行这条命令，效果一样；Windows 见<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#windows-主机">安装步骤</a>。</p>
+<pre tabindex="0" aria-label="在 Linux 主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>
   </div>
@@ -254,11 +260,12 @@ Your machine must be in my tailnet.
     <div class="ready">
       <h3>先准备好</h3>
       <ul>
-        <li>一台带 systemd 的 Linux 主机，你能登录，也能用 <code>sudo</code></li>
-        <li>agent 的机器要能连到主机，两边都在你的 Tailscale 网络里最省事</li>
-        <li>走公网就放行 7022 端口，末尾换成 <code>up --addr 公网地址</code>；开不了端口，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">走隧道</a></li>
+        <li>主机是 Windows 10/11（x86_64），或带 systemd 的 Linux，你有管理员权限或能用 <code>sudo</code></li>
+        <li>Windows 主机要先有一个 HTTPS 隧道，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">设置方法</a></li>
+        <li>Linux 主机要让 agent 的机器连得到，两边都在你的 Tailscale 网络里最省事</li>
+        <li>Linux 主机走公网就放行 7022 端口，末尾换成 <code>up --addr 公网地址</code>；开不了端口，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">走隧道</a></li>
       </ul>
-      <p>Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
+      <p>Windows 主机能跑作业、改文件，暂不支持交互输入。</p>
     </div>
   </div>
   <div class="limits">

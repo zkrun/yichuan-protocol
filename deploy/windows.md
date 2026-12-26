@@ -11,6 +11,9 @@ Windows 10 / 11（Server 2016+）。`ychd` 以主机所有者自己的账号运�
 安装记录把账号 SID、state 绝对路径和安装方式写进 `<state_dir>\service.json`
 （`{"sid","state_dir","mode"}`，受私有 DACL 保护；`mode` 是 `task` 或 `service`）。
 
+**用编译好的文件安装**：四步做法见 [README 的“Windows 主机”](../README.zh-CN.md#windows-主机)，
+主机上的 AI 可以代做大部分。下面的命令用的是自己编译的 `ych.exe`。
+
 ## 目录布局
 
 ```
@@ -143,6 +146,9 @@ ych daemonctl restart --daemon-config "$HOME\.config\ych\daemon.toml"
 `$HOME\.config\ych` 和 state 目录。
 
 ## Token
+
+调用方能运行 `ych` 时不用手抄 token：隧道通了以后，在主机上运行
+`ych pair --url https://ych-win.<domain>`，把打印的信发给它。下面的做法只给由平台代附 token 的调用方。
 
 ```powershell
 ych token new <NAME> --daemon-config "$HOME\.config\ych\daemon.toml" --out .\win.token

@@ -85,9 +85,19 @@ host.
 
 ## Connect a host
 
-Run one command on the host and send the letter it prints to your agent. The host
-must be Linux with systemd, and you need `sudo` there: run the command in a terminal,
-where sudo can ask for your password.
+The AI on the host can do this for you: send it the message on the
+[project page](https://yichuan-protocol.pages.dev/en/#start), then pass the letter it gives
+you to the agent that will connect. By hand, the steps are the same.
+
+**If you are the AI doing the setup:** check the system first. For Windows follow
+[Windows host](#windows-host), for Linux with systemd the steps below; macOS is not tested.
+Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
+have no terminal for it, give the command to the user to run. The code in the letter grants
+all rights of this account: hand the letter to the user unchanged, do not use the code
+yourself and do not send it anywhere else.
+
+On a Linux host, run one command and send the letter it prints to your agent. The host
+needs systemd, and you need `sudo` there.
 
 1. **On the host,** logged in as the account the agent's commands shall use:
 
@@ -171,8 +181,35 @@ both. It sends its own executable; if the client is not Linux, or the CPU differ
 download the file for the host from
 [Releases](https://github.com/zkrun/yichuan-protocol/releases) and add `--binary FILE`.
 
-Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
-only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+Sandboxes that can only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+
+### Windows host
+
+Windows 10/11 (x86_64). There is no `ych up` on Windows; it takes four steps. The AI on the
+host can do steps 1, 2 and 4.
+
+1. Install `ych` with the PowerShell commands above for an agent's machine that runs Windows.
+2. Install the service, from the account that the agent's commands shall use. Windows asks
+   for administrator rights; confirm that yourself. No Windows password is needed:
+
+   ```powershell
+   $s = "$env:TEMP\ych-install.ps1"
+   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
+   $p.ExitCode
+   ```
+
+   `0` means that it is installed. After any other number, run the script directly in an
+   administrator PowerShell to see the reason.
+3. Set up an HTTPS tunnel from a public address to `http://127.0.0.1:7023`: see the
+   cloudflared section of [deploy/windows.md](deploy/windows.md) (Chinese). It needs your
+   own domain and a Cloudflare account.
+4. Run this and send the letter it prints to the agent that will connect:
+   `& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`
+
+Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and
+other limits, see [deploy/windows.md](deploy/windows.md).
 
 ## Try it locally
 
