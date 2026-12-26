@@ -3799,4 +3799,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&store.state_dir);
         Ok(())
     }
+
+    #[test]
+    fn normal_job_output_incomplete_propagates_to_result() -> std::io::Result<()> {
+        let (store, dir) = test_store("normal-job-output-incomplete", &[])?;
+        let mut w = joblog::Writer::create(&dir)?;
+        w.append(joblog::STDOUT, b"partial output\n")?;
+        drop(w);
+
+        let incomplete_exit = ych_platform::ExitInfo {
+            code: Some(0),
+            signal: None,
+            timed_out: false,
+            end_ms: 2_000,
+            error: None,
+            stopped: None,
+            output_incomplete: true,
+        };
+        ych_platform::write_json_atomic(&dir.join(ych_platform::EXIT_FILE), &incomplete_exit)?;
+        let res = store.result("j1", None).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        assert_eq!(res.state, JobState::Exited);
+        assert_eq!(res.out.incomplete, Some(true));
+
+        let complete_exit = ych_platform::ExitInfo { output_incomplete: false, ..incomplete_exit };
+        ych_platform::write_json_atomic(&dir.join(ych_platform::EXIT_FILE), &complete_exit)?;
+        let res = store.result("j1", None).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        assert_eq!(res.out.incomplete, None);
+
+        let _ = std::fs::remove_dir_all(&store.state_dir);
+        Ok(())
+    }
 }

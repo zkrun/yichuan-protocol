@@ -11,6 +11,7 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use ych_text::redact::JsonScanState;
@@ -28,6 +29,10 @@ pub const STDERR: u8 = 2;
 const RECORD: usize = 21;
 
 const LOG_META_FILE: &str = "log.json";
+const STATS_FILE: &str = "stats.json";
+const STATS_TMP_FILE: &str = "stats.json.tmp";
+const STATS_FLUSH_BYTES: u64 = 256 * 1024;
+const STATS_FLUSH_INTERVAL: Duration = Duration::from_millis(250);
 const HEAD_FILE: &str = "head.log";
 const HEAD_IDX_FILE: &str = "head.idx";
 const HEAD_TMP_FILE: &str = "head.log.tmp";
@@ -70,6 +75,19 @@ struct Segment {
     base_stdout: u64,
     base_stderr: u64,
     base_newlines: u64,
+}
+
+/// Advisory cumulative counters for the active segment so readers can answer
+/// `stats()` without rescanning up to 128 MiB on every query. Missing, stale
+/// or mismatched snapshots fall back to scanning.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+struct LogStats {
+    active_id: u64,
+    active_len: u64,
+    active_idx_len: u64,
+    active_stdout: u64,
+    active_stderr: u64,
+    active_newlines: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -127,9 +145,13 @@ pub struct Writer {
     idx: File,
     offset: u64,
     active_len: u64,
+    active_idx_len: u64,
     active_stdout: u64,
     active_stderr: u64,
     active_newlines: u64,
+    stats_dirty: bool,
+    stats_dirty_bytes: u64,
+    last_stats_flush: Instant,
     json_state: JsonScanState,
     json_disabled: bool,
     json_file: Option<File>,
@@ -149,6 +171,7 @@ impl Writer {
         let (out, idx) = (open(&log_name)?, open(&idx_name)?);
         let (active_len, active_newlines) = scan_log_file(&dir.join(&log_name));
         let (active_stdout, active_stderr) = scan_idx_file(&dir.join(&idx_name));
+        let active_idx_len = file_len(&dir.join(&idx_name)).unwrap_or(0);
         let offset = meta.active.start_offset + active_len;
         let resumed = checkpoint::resume_active(dir, &log_name, meta.active.start_offset, offset)?;
         Ok(Self {
@@ -159,9 +182,13 @@ impl Writer {
             idx,
             offset,
             active_len,
+            active_idx_len,
             active_stdout,
             active_stderr,
             active_newlines,
+            stats_dirty: false,
+            stats_dirty_bytes: 0,
+            last_stats_flush: Instant::now(),
             json_state: resumed.state,
             json_disabled: resumed.disabled,
             json_file: resumed.file,
@@ -189,12 +216,15 @@ impl Writer {
             }
             self.offset += take as u64;
             self.active_len += take as u64;
+            self.active_idx_len += RECORD as u64;
             match stream {
                 STDOUT => self.active_stdout += take as u64,
                 STDERR => self.active_stderr += take as u64,
                 _ => {}
             }
             self.active_newlines += chunk.iter().filter(|&&b| b == b'\n').count() as u64;
+            self.stats_dirty = true;
+            self.stats_dirty_bytes += take as u64;
             if !self.json_disabled {
                 self.json_state.feed(chunk);
                 if self.offset.is_multiple_of(checkpoint::GRID) && self.write_boundary_checkpoint().is_err() {
@@ -203,7 +233,34 @@ impl Writer {
             }
             rest = &rest[take..];
         }
+        if self.stats_dirty
+            && (self.stats_dirty_bytes >= STATS_FLUSH_BYTES || self.last_stats_flush.elapsed() >= STATS_FLUSH_INTERVAL)
+        {
+            self.flush_stats();
+        }
         Ok(())
+    }
+
+    /// Persist the advisory cumulative counters for the active segment.
+    /// Errors are ignored: `stats.json` is only an acceleration cache and
+    /// readers fall back to scanning if it is missing or stale.
+    pub fn flush_stats(&mut self) {
+        if self.stopped {
+            return;
+        }
+        let snapshot = LogStats {
+            active_id: self.meta.active.id,
+            active_len: self.active_len,
+            active_idx_len: self.active_idx_len,
+            active_stdout: self.active_stdout,
+            active_stderr: self.active_stderr,
+            active_newlines: self.active_newlines,
+        };
+        if write_stats_atomic(&self.dir, &snapshot).is_ok() {
+            self.stats_dirty = false;
+            self.stats_dirty_bytes = 0;
+            self.last_stats_flush = Instant::now();
+        }
     }
 
     fn write_chunk(&mut self, stream: u8, chunk: &[u8]) -> io::Result<()> {
@@ -372,9 +429,11 @@ impl Writer {
         self.meta = new_meta;
         self.json_file = new_json_file;
         self.active_len = 0;
+        self.active_idx_len = 0;
         self.active_stdout = 0;
         self.active_stderr = 0;
         self.active_newlines = 0;
+        self.flush_stats();
 
         if let Some(update) = pending_head_checkpoint {
             let _ = checkpoint::publish_head_checkpoint(&self.dir, update);
@@ -390,6 +449,32 @@ impl Writer {
             let _ = std::fs::remove_file(self.dir.join(gap_log_name(old_gap_seq)));
         }
         Ok(())
+    }
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        if self.stats_dirty && !self.stopped {
+            self.flush_stats();
+        }
+    }
+}
+
+fn write_stats_atomic(dir: &Path, stats: &LogStats) -> io::Result<()> {
+    let tmp = dir.join(STATS_TMP_FILE);
+    let bytes = serde_json::to_vec(stats).map_err(io::Error::other)?;
+    {
+        let mut file = crate::private_file().truncate(true).open(&tmp)?;
+        file.write_all(&bytes)?;
+    }
+    std::fs::rename(&tmp, dir.join(STATS_FILE))
+}
+
+fn file_len(path: &Path) -> Option<u64> {
+    match std::fs::metadata(path) {
+        Ok(m) => Some(m.len()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
     }
 }
 
@@ -605,8 +690,34 @@ pub struct Stats {
 }
 
 fn stats_for_meta(dir: &Path, meta: &LogMeta) -> Stats {
-    let (active_bytes, active_lines) = scan_log_file(&dir.join(seg_log_name(meta.active.id)));
-    let (active_stdout, active_stderr) = scan_idx_file(&dir.join(seg_idx_name(meta.active.id)));
+    let log_path = dir.join(seg_log_name(meta.active.id));
+    let idx_path = dir.join(seg_idx_name(meta.active.id));
+    let (active_bytes, active_lines, active_stdout, active_stderr) = if let Some(cached) =
+        crate::read_json::<LogStats>(&dir.join(STATS_FILE))
+        && cached.active_id == meta.active.id
+        && cached.active_idx_len.is_multiple_of(RECORD as u64)
+        && let Some(actual_len) = file_len(&log_path)
+        && let Some(actual_idx_len) = file_len(&idx_path)
+        && cached.active_len <= actual_len
+        && cached.active_idx_len <= actual_idx_len
+    {
+        if cached.active_len == actual_len && cached.active_idx_len == actual_idx_len {
+            (cached.active_len, cached.active_newlines, cached.active_stdout, cached.active_stderr)
+        } else {
+            let (delta_bytes, delta_lines) = scan_log_file_from(&log_path, cached.active_len);
+            let (delta_stdout, delta_stderr) = scan_idx_file_from(&idx_path, cached.active_idx_len);
+            (
+                cached.active_len + delta_bytes,
+                cached.active_newlines + delta_lines,
+                cached.active_stdout + delta_stdout,
+                cached.active_stderr + delta_stderr,
+            )
+        }
+    } else {
+        let (active_bytes, active_lines) = scan_log_file(&log_path);
+        let (active_stdout, active_stderr) = scan_idx_file(&idx_path);
+        (active_bytes, active_lines, active_stdout, active_stderr)
+    };
     Stats {
         total: meta.active.start_offset + active_bytes,
         stdout: meta.active.base_stdout + active_stdout,
@@ -1344,7 +1455,14 @@ fn read_segments(dir: &Path, segments: &[(String, u64, u64)], start: u64, want: 
 }
 
 fn scan_log_file(path: &Path) -> (u64, u64) {
+    scan_log_file_from(path, 0)
+}
+
+fn scan_log_file_from(path: &Path, start: u64) -> (u64, u64) {
     let Ok(mut f) = File::open(path) else { return (0, 0) };
+    if start > 0 && f.seek(SeekFrom::Start(start)).is_err() {
+        return (0, 0);
+    }
     let mut buf = vec![0u8; 64 * 1024];
     let (mut bytes, mut lines) = (0u64, 0u64);
     while let Ok(n) = f.read(&mut buf) {
@@ -1357,12 +1475,23 @@ fn scan_log_file(path: &Path) -> (u64, u64) {
     (bytes, lines)
 }
 
-fn for_each_idx_record(path: &Path, mut f: impl FnMut(&[u8; RECORD]) -> io::Result<()>) -> io::Result<()> {
+fn for_each_idx_record(path: &Path, f: impl FnMut(&[u8; RECORD]) -> io::Result<()>) -> io::Result<()> {
+    for_each_idx_record_from(path, 0, f)
+}
+
+fn for_each_idx_record_from(
+    path: &Path,
+    start: u64,
+    mut f: impl FnMut(&[u8; RECORD]) -> io::Result<()>,
+) -> io::Result<()> {
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
     };
+    if start > 0 {
+        file.seek(SeekFrom::Start(start))?;
+    }
     let mut buf = vec![0u8; RECORD * 1024];
     let mut carry = 0usize;
     loop {
@@ -1384,8 +1513,12 @@ fn for_each_idx_record(path: &Path, mut f: impl FnMut(&[u8; RECORD]) -> io::Resu
 }
 
 fn scan_idx_file(path: &Path) -> (u64, u64) {
+    scan_idx_file_from(path, 0)
+}
+
+fn scan_idx_file_from(path: &Path, start: u64) -> (u64, u64) {
     let (mut stdout, mut stderr) = (0u64, 0u64);
-    let _ = for_each_idx_record(path, |rec| {
+    let _ = for_each_idx_record_from(path, start, |rec| {
         let len = u64::from(u32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]));
         match rec[12] {
             STDOUT => stdout += len,

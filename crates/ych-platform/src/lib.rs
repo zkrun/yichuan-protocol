@@ -223,8 +223,9 @@ pub struct ExitInfo {
     /// (spec §12.2); omitted when zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<u32>,
-    /// Terminal jobs (spec §12.12): the output pipe did not reach its end
-    /// in time; `JobOut.incomplete`.
+    /// Set when the job log may be missing output (terminal job pipe did not
+    /// reach EOF in time per spec §12.12, or writing the job log failed);
+    /// maps to `JobOut.incomplete`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub output_incomplete: bool,
 }

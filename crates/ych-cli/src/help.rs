@@ -23,11 +23,12 @@ const GROUPS: &[(&str, &[&str])] = &[
             "lockdown",
             "panic",
             "unlock",
+            "prune",
             "daemon",
             "relay",
         ],
     ),
-    ("Other", &["guide", "schema", "call", "keygen", "fp"]),
+    ("Other", &["mcp", "guide", "schema", "call", "keygen", "fp"]),
 ];
 
 const TEMPLATE: &str = "\

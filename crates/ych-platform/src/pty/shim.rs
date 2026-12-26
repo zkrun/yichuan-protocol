@@ -744,6 +744,9 @@ fn run_inner(dir: &Path, spec: ShimSpec) -> Result<()> {
             output_incomplete,
         },
     };
+    if let Ok(mut w) = log.lock() {
+        w.flush_stats();
+    }
     write_json_atomic(&dir.join(EXIT_FILE), &exit)?;
     // `session` stays alive until the exit record is written (spec §12.12).
     drop(session);

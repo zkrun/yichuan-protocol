@@ -501,11 +501,22 @@ impl Client {
     async fn call_with<R: DeserializeOwned>(
         &self,
         op: &str,
+        body: impl FnMut() -> serde_json::Result<Vec<u8>>,
+    ) -> Result<R, CallError> {
+        self.call_with_key(op, None, body).await
+    }
+
+    async fn call_with_key<R: DeserializeOwned>(
+        &self,
+        op: &str,
+        idem_override: Option<String>,
         mut body: impl FnMut() -> serde_json::Result<Vec<u8>>,
     ) -> Result<R, CallError> {
         let spec = ych_proto::ops::lookup(op);
         let get = spec.is_some_and(|s| s.methods == ["GET"]);
-        let idem = spec.is_some_and(|s| s.effects == Effects::Mutate).then(|| ulid::Ulid::generate().to_string());
+        let idem = spec
+            .is_some_and(|s| s.effects == Effects::Mutate)
+            .then(|| idem_override.unwrap_or_else(|| ulid::Ulid::generate().to_string()));
         // The HTTP timeout still shrinks when replaying a frozen body.
         let mut replay: Option<Vec<u8>> = None;
         loop {
@@ -611,14 +622,56 @@ impl Client {
     }
 
     /// Run a command, waiting for it within the budget (spec §10).
-    pub async fn exec(&self, mut args: ExecArgs) -> Result<JobResult, CallError> {
+    pub async fn exec(&self, args: ExecArgs) -> Result<JobResult, CallError> {
+        self.exec_with_key(args, None).await
+    }
+
+    /// A fresh ULID suitable for an `Idempotency-Key`.
+    pub fn new_idempotency_key() -> String {
+        ulid::Ulid::generate().to_string()
+    }
+
+    /// Call a mutating `op` with a caller-supplied `Idempotency-Key`.
+    pub async fn call_with_idempotency_key<A: Serialize, R: DeserializeOwned>(
+        &self,
+        op: &str,
+        key: String,
+        args: &A,
+    ) -> Result<R, CallError> {
+        self.call_with_key(op, Some(key), || serde_json::to_vec(args)).await
+    }
+
+    /// Run a command with an optional caller-supplied `Idempotency-Key` (ULID).
+    pub async fn exec_with_key(
+        &self,
+        mut args: ExecArgs,
+        idempotency_key: Option<String>,
+    ) -> Result<JobResult, CallError> {
         let view = args.view.clone();
         let result: JobResult = self
-            .call_with("exec", || {
+            .call_with_key("exec", idempotency_key, || {
                 args.wait_ms = Some(self.poll_ms());
                 serde_json::to_vec(&args)
             })
             .await?;
+        self.wait_loop(result, view).await
+    }
+
+    /// Run a command with a caller-supplied key and a `wait_ms` fixed by the
+    /// caller, not taken from the remaining budget. Retries with the same key
+    /// and the same arguments then send the same request bytes.
+    pub async fn exec_with_stable_wait(
+        &self,
+        mut args: ExecArgs,
+        idempotency_key: Option<String>,
+        wait_ms: u64,
+    ) -> Result<JobResult, CallError> {
+        let view = args.view.clone();
+        args.wait_ms = Some(wait_ms.min(ych_proto::MAX_WAIT_MS));
+        let result: JobResult = self.call_with_key("exec", idempotency_key, || serde_json::to_vec(&args)).await?;
+        if wait_ms == 0 {
+            return Ok(result);
+        }
         self.wait_loop(result, view).await
     }
 

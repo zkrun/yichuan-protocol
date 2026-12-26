@@ -31,6 +31,7 @@ use ych_proto::{
 
 mod doctor;
 mod manage;
+mod mcp;
 mod pairing;
 mod relay_setup;
 mod schema;
@@ -265,6 +266,18 @@ enum Cmd {
         #[arg(long, value_name = "PATH")]
         daemon_config: Option<PathBuf>,
     },
+    /// Remove old finished jobs and expired exec idempotency keys (host-local)
+    Prune {
+        /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
+        #[arg(long, value_name = "PATH")]
+        daemon_config: Option<PathBuf>,
+        /// Override job_retain_days (0 disables age pruning)
+        #[arg(long)]
+        retain_days: Option<u32>,
+        /// Override job_retain_max (0 disables count pruning)
+        #[arg(long)]
+        retain_max: Option<usize>,
+    },
     /// Internal: per-job supervisor started by the daemon
     #[command(hide = true)]
     Shim { dir: PathBuf },
@@ -464,6 +477,8 @@ enum Cmd {
         #[arg(long)]
         zh: bool,
     },
+    /// Run the client-side MCP (Model Context Protocol) facade (stdio or Streamable HTTP)
+    Mcp(mcp::McpArgs),
     /// Print machine-readable op specs (all ops, or one OP)
     Schema { op: Option<String> },
     /// Manage bearer tokens on this host (spec §6.6)
@@ -1208,6 +1223,30 @@ async fn run(cli: Cli) -> Result<u8> {
             ych_server::journal::local_event(&dir, "unlock")?;
             Ok(0)
         }
+        Cmd::Prune { daemon_config, retain_days, retain_max } => {
+            let cfg_path = daemon_config_path(daemon_config.as_deref())?;
+            let cfg = ych_server::DaemonConfig::load(&cfg_path)
+                .with_context(|| format!("load daemon config {}", cfg_path.display()))?;
+            let mut retention = cfg.job_retention();
+            if let Some(days) = retain_days {
+                retention.max_age_days = *days;
+            }
+            if let Some(max) = retain_max {
+                retention.max_finished = *max;
+            }
+            let report = ych_server::jobs::prune_finished_jobs(&cfg.state_dir, retention)?;
+            if cli.json {
+                outln!("{}", serde_json::to_string(&report)?);
+            } else {
+                outln!(
+                    "pruned {} finished job(s) and {} expired exec key(s); {} deletion(s) failed",
+                    report.jobs,
+                    report.exec_keys,
+                    report.failed
+                );
+            }
+            Ok(if report.failed == 0 { 0 } else { 1 })
+        }
         Cmd::Shim { .. } | Cmd::PtyGate { .. } | Cmd::PtyPipe { .. } => unreachable!("handled in main"),
         Cmd::Whoami { host } => {
             let r: ych_proto::WhoamiResult = api(connect(&cli, host)?.call("whoami", &serde_json::json!({})).await)?;
@@ -1561,6 +1600,7 @@ async fn run(cli: Cli) -> Result<u8> {
             out!("{}", if *zh { cn } else { en });
             Ok(0)
         }
+        Cmd::Mcp(args) => mcp::run(cli.client_config(), args).await,
         Cmd::Schema { op } => {
             schema::run(op.as_deref())?;
             Ok(0)

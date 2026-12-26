@@ -182,6 +182,18 @@ where
     // Rev 4 (spec §12.9 step 1): staged job.input records of non-final jobs,
     // before any listener accepts.
     jobs::input::recover_all(&state.jobs, &state.journal)?;
+    // Prune old finished jobs and their expired exec idempotency bindings once
+    // on startup before accepting requests (spec §7).
+    match jobs::prune_finished_jobs(&cfg.state_dir, cfg.job_retention()) {
+        Ok(report) if report.jobs > 0 || report.exec_keys > 0 || report.failed > 0 => {
+            eprintln!(
+                "ychd: pruned {} finished job(s) and {} expired exec key(s); {} deletion(s) failed",
+                report.jobs, report.exec_keys, report.failed
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("ychd: job prune warning: {e}"),
+    }
     tokio::spawn(journal::background(Arc::clone(&state)));
     let mut tasks = tokio::task::JoinSet::new();
     for listen in &cfg.listen {
