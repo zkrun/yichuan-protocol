@@ -85,13 +85,16 @@ host.
 
 ## Connect a host
 
-The AI on the host can do this for you: send it the message on the
+The host is the computer that your agent will work on. The AI there can do this for you: send it the message on the
 [project page](https://yichuan-protocol.pages.dev/en/#start), then pass the letter it gives
 you to the agent that will connect. By hand, the steps are the same.
 
 **If you are the AI doing the setup:** check the system first. For Windows follow
 [Windows host](#windows-host), for Linux with systemd the steps below; macOS is not tested.
-Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
+Tailscale is the default route: check with `tailscale status` that this computer is signed
+in, and if not, help the user set it up first. Remind the user that the agent's machine must
+be in the same tailnet. Choose another way only if the user asks for a tunnel or a public
+address. Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
 have no terminal for it, give the command to the user to run. The code in the letter grants
 all rights of this account: hand the letter to the user unchanged, do not use the code
 yourself and do not send it anywhere else.

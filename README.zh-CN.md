@@ -74,11 +74,13 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-主机上的 AI 可以替你做：把[介绍页上的那段话](https://yichuan-protocol.pages.dev/#start)发给它，
+主机是要让 agent 来操作的那台电脑。主机上的 AI 可以替你做：把[介绍页上的那段话](https://yichuan-protocol.pages.dev/#start)发给它，
 再把它给你的信转给要连进来的 agent。自己动手也是这几步。
 
 **给执行安装的 AI：** 先看系统。Windows 按 [Windows 主机](#windows-主机)做，带 systemd 的 Linux 按
-下面做，macOS 没有测试过。用平时的账号运行，不要在前面加 `sudo`；`sudo` 要密码而你没有终端可输时，
+下面做，macOS 没有测试过。
+默认走 Tailscale：先用 `tailscale status` 确认这台电脑已登录，没有就先带使用者装好；提醒使用者，agent 的
+机器也要在同一个 Tailscale 网络里。使用者说走隧道或公网时，再选别的方式。用平时的账号运行，不要在前面加 `sudo`；`sudo` 要密码而你没有终端可输时，
 把命令交给使用者自己运行。信里的配对码等于这个账号的全部权限：原样交给使用者，不要自己用，也不要
 发到别处。
 

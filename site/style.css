@@ -314,6 +314,8 @@ tbody td { width: 42%; }
 .ready p { margin: 0; padding-top: .8rem; border-top: 1px solid var(--field-rule); color: var(--on-field-soft); }
 .byhand { margin-top: clamp(2.5rem, 6vw, 4rem); }
 .byhand h3 { margin-bottom: .9rem; }
+.finish .steps { max-width: 44em; margin: 0; padding-left: 1.4em; }
+.steps li { padding-block: .25rem; }
 .byhand .ask-ai { white-space: pre-wrap; overflow-wrap: anywhere; }
 .finish .byhand .tip { margin: 1.5rem 0 .75rem; }
 .limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3rem); margin-top: clamp(3rem, 7vw, 5rem); padding-top: 2.25rem; border-top: 1px solid var(--field-rule); }
