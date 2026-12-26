@@ -14,7 +14,7 @@ const GROUPS: &[(&str, &[&str])] = &[
         "On the host itself",
         &["up", "pair", "clients", "revoke", "uninstall", "secret", "token", "lockdown", "panic", "unlock", "daemon"],
     ),
-    ("Other", &["guide", "schema", "call", "keygen", "fp"]),
+    ("Other", &["mcp", "guide", "schema", "call", "keygen", "fp"]),
 ];
 
 const TEMPLATE: &str = "\

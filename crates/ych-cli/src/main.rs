@@ -31,6 +31,7 @@ use ych_proto::{
 
 mod doctor;
 mod manage;
+mod mcp;
 mod pairing;
 mod schema;
 mod script;
@@ -397,6 +398,8 @@ enum Cmd {
         #[arg(long)]
         zh: bool,
     },
+    /// Run the client-side MCP (Model Context Protocol) facade (stdio or Streamable HTTP)
+    Mcp(mcp::McpArgs),
     /// Print machine-readable op specs (all ops, or one OP)
     Schema { op: Option<String> },
     /// Manage bearer tokens on this host (spec §6.6)
@@ -1430,6 +1433,7 @@ async fn run(cli: Cli) -> Result<u8> {
             out!("{}", if *zh { cn } else { en });
             Ok(0)
         }
+        Cmd::Mcp(args) => mcp::run(cli.client_config(), args).await,
         Cmd::Schema { op } => {
             schema::run(op.as_deref())?;
             Ok(0)
