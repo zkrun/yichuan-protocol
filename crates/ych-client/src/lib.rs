@@ -410,11 +410,22 @@ impl Client {
     async fn call_with<R: DeserializeOwned>(
         &self,
         op: &str,
+        body: impl FnMut() -> serde_json::Result<Vec<u8>>,
+    ) -> Result<R, CallError> {
+        self.call_with_key(op, None, body).await
+    }
+
+    async fn call_with_key<R: DeserializeOwned>(
+        &self,
+        op: &str,
+        idem_override: Option<String>,
         mut body: impl FnMut() -> serde_json::Result<Vec<u8>>,
     ) -> Result<R, CallError> {
         let spec = ych_proto::ops::lookup(op);
         let get = spec.is_some_and(|s| s.methods == ["GET"]);
-        let idem = spec.is_some_and(|s| s.effects == Effects::Mutate).then(|| ulid::Ulid::generate().to_string());
+        let idem = spec
+            .is_some_and(|s| s.effects == Effects::Mutate)
+            .then(|| idem_override.unwrap_or_else(|| ulid::Ulid::generate().to_string()));
         // The HTTP timeout still shrinks when replaying a frozen body.
         let mut replay: Option<Vec<u8>> = None;
         loop {
@@ -510,10 +521,19 @@ impl Client {
     }
 
     /// Run a command, waiting for it within the budget (spec §10).
-    pub async fn exec(&self, mut args: ExecArgs) -> Result<JobResult, CallError> {
+    pub async fn exec(&self, args: ExecArgs) -> Result<JobResult, CallError> {
+        self.exec_with_key(args, None).await
+    }
+
+    /// Run a command with an optional caller-supplied `Idempotency-Key` (ULID).
+    pub async fn exec_with_key(
+        &self,
+        mut args: ExecArgs,
+        idempotency_key: Option<String>,
+    ) -> Result<JobResult, CallError> {
         let view = args.view.clone();
         let result: JobResult = self
-            .call_with("exec", || {
+            .call_with_key("exec", idempotency_key, || {
                 args.wait_ms = Some(self.poll_ms());
                 serde_json::to_vec(&args)
             })
