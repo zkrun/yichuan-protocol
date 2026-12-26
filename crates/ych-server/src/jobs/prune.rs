@@ -17,6 +17,12 @@ use super::store::{Binding, Meta};
 use crate::config::JobRetention;
 
 const MS_PER_DAY: u64 = 86_400_000;
+/// Finished jobs younger than this are never removed, whatever the retention
+/// limits or command-line overrides say (spec §7).
+const MIN_RETAIN_MS: u64 = MS_PER_DAY;
+/// Directory name prefix for a job already renamed out of `j<digits>` and
+/// waiting to be deleted. It does not match a job id.
+const PRUNE_PREFIX: &str = ".prune-";
 
 /// Summary returned by [`prune_finished_jobs`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -25,6 +31,8 @@ pub struct PruneReport {
     pub jobs: usize,
     /// Number of expired or orphaned `jobs/exec/*.json` index files removed.
     pub exec_keys: usize,
+    /// Number of job directories or index files that could not be removed.
+    pub failed: usize,
 }
 
 struct FinishedJob {
@@ -82,6 +90,7 @@ pub fn prune_finished_jobs_at(state_dir: &Path, retention: JobRetention, now_ms:
     }
     let exec_dir = jobs_root.join("exec");
     let mut report = PruneReport::default();
+    remove_prune_leftovers(&jobs_root, &mut report)?;
 
     if retention.max_age_days > 0 || retention.max_finished > 0 {
         let mut finished = Vec::new();
@@ -121,8 +130,13 @@ pub fn prune_finished_jobs_at(state_dir: &Path, retention: JobRetention, now_ms:
             (retention.max_age_days > 0).then(|| u64::from(retention.max_age_days).saturating_mul(MS_PER_DAY));
 
         for (rank, job) in finished.into_iter().enumerate() {
+            let age_ms = now_ms.saturating_sub(job.end_ms);
+            // Fixed floor: a job finished less than 24 hours ago is kept.
+            if age_ms < MIN_RETAIN_MS {
+                continue;
+            }
             let over_count = retention.max_finished > 0 && rank >= retention.max_finished;
-            let over_age = max_age_ms.is_some_and(|limit| now_ms.saturating_sub(job.end_ms) > limit);
+            let over_age = max_age_ms.is_some_and(|limit| age_ms > limit);
             if !(over_count || over_age) {
                 continue;
             }
@@ -143,13 +157,12 @@ pub fn prune_finished_jobs_at(state_dir: &Path, retention: JobRetention, now_ms:
                 {
                     report.exec_keys += 1;
                 }
-                if fs::remove_dir_all(&job.dir).is_ok() {
-                    report.jobs += 1;
-                }
+                remove_job_dir(&jobs_root, &job, &mut report);
+                // The lock file stays: its inode must not be replaced while a
+                // request may still lock it (store.rs, Reservation).
                 drop(guard);
-                let _ = remove_file_if_exists(&lock_path);
-            } else if fs::remove_dir_all(&job.dir).is_ok() {
-                report.jobs += 1;
+            } else {
+                remove_job_dir(&jobs_root, &job, &mut report);
             }
         }
     }
@@ -175,15 +188,55 @@ pub fn prune_finished_jobs_at(state_dir: &Path, retention: JobRetention, now_ms:
                 Ok(g) => g,
                 Err(_) => continue,
             };
-            if remove_file_if_exists(&path).unwrap_or(false) {
-                report.exec_keys += 1;
+            match remove_file_if_exists(&path) {
+                Ok(true) => report.exec_keys += 1,
+                Ok(false) => {}
+                Err(_) => report.failed += 1,
             }
+            // Keep the lock file inode in place.
             drop(guard);
-            let _ = remove_file_if_exists(&lock_path);
         }
     }
 
     Ok(report)
+}
+
+/// Rename `jobs/jN` to a name that is not a job id, then delete it. A crash
+/// between the two leaves a leftover that the next prune removes, instead of
+/// a job directory whose `exit.json` is gone and that would look `lost`.
+fn remove_job_dir(jobs_root: &Path, job: &FinishedJob, report: &mut PruneReport) {
+    let staged = jobs_root.join(format!("{PRUNE_PREFIX}{}", job.id));
+    if staged.exists() && fs::remove_dir_all(&staged).is_err() {
+        report.failed += 1;
+        return;
+    }
+    if fs::rename(&job.dir, &staged).is_err() {
+        report.failed += 1;
+        return;
+    }
+    match fs::remove_dir_all(&staged) {
+        Ok(()) => report.jobs += 1,
+        Err(_) => report.failed += 1,
+    }
+}
+
+fn remove_prune_leftovers(jobs_root: &Path, report: &mut PruneReport) -> io::Result<()> {
+    for entry in fs::read_dir(jobs_root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !name.starts_with(PRUNE_PREFIX) {
+            continue;
+        }
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if fs::remove_dir_all(&path).is_err() {
+            report.failed += 1;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -250,14 +303,14 @@ mod tests {
         let idx6 = seed_job(&state_dir, "j6", &ulid_key(6), None, true)?;
 
         let report = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 7, max_finished: 2 }, now_ms)?;
-        assert_eq!(report, PruneReport { jobs: 2, exec_keys: 2 });
+        assert_eq!(report, PruneReport { jobs: 2, exec_keys: 2, failed: 0 });
 
         assert!(!state_dir.join("jobs/j1").exists());
         assert!(!state_dir.join("jobs/j2").exists());
         assert!(!idx1.exists());
         assert!(!idx2.exists());
-        assert!(!idx1.with_extension("lock").exists());
-        assert!(!idx2.with_extension("lock").exists());
+        assert!(idx1.with_extension("lock").exists());
+        assert!(idx2.with_extension("lock").exists());
 
         assert!(state_dir.join("jobs/j3").is_dir());
         assert!(state_dir.join("jobs/j4").is_dir());
@@ -276,7 +329,7 @@ mod tests {
         assert_eq!(store.lookup_exec_key("SHA256:testclient", &ulid_key(5)).expect("lookup j5"), Some("j5".into()));
 
         let report2 = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 0, max_finished: 1 }, now_ms)?;
-        assert_eq!(report2, PruneReport { jobs: 1, exec_keys: 1 });
+        assert_eq!(report2, PruneReport { jobs: 1, exec_keys: 1, failed: 0 });
         assert!(!state_dir.join("jobs/j3").exists());
         assert!(!idx3.exists());
         assert!(state_dir.join("jobs/j4").is_dir());
@@ -301,7 +354,7 @@ mod tests {
         ych_platform::write_json_atomic(&orphan_idx, &"j999".to_owned())?;
 
         let report = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 0, max_finished: 0 }, now_ms)?;
-        assert_eq!(report, PruneReport { jobs: 0, exec_keys: 1 });
+        assert_eq!(report, PruneReport { jobs: 0, exec_keys: 1, failed: 0 });
         assert!(state_dir.join("jobs/j1").is_dir());
         assert!(idx1.is_file());
         assert!(!orphan_idx.exists());
@@ -319,16 +372,59 @@ mod tests {
         lock_file.try_lock().expect("acquire test lock");
 
         let report = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 1, max_finished: 1 }, now_ms)?;
-        assert_eq!(report, PruneReport { jobs: 0, exec_keys: 0 });
+        assert_eq!(report, PruneReport { jobs: 0, exec_keys: 0, failed: 0 });
         assert!(state_dir.join("jobs/j1").is_dir());
         assert!(idx1.is_file());
 
         drop(lock_file);
         let report2 = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 1, max_finished: 1 }, now_ms)?;
-        assert_eq!(report2, PruneReport { jobs: 1, exec_keys: 1 });
+        assert_eq!(report2, PruneReport { jobs: 1, exec_keys: 1, failed: 0 });
         assert!(!state_dir.join("jobs/j1").exists());
         assert!(!idx1.exists());
+        assert!(idx1.with_extension("lock").exists());
 
+        let _ = fs::remove_dir_all(&state_dir);
+        Ok(())
+    }
+
+    #[test]
+    fn prune_keeps_jobs_finished_less_than_24_hours() -> io::Result<()> {
+        let state_dir = temp_state("floor")?;
+        let now_ms = 10 * MS_PER_DAY;
+        for n in 1..=600u32 {
+            seed_job(&state_dir, &format!("j{n}"), &ulid_key(n), Some(now_ms - 60_000), false)?;
+        }
+        let report = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 0, max_finished: 1 }, now_ms)?;
+        assert_eq!(report, PruneReport { jobs: 0, exec_keys: 0, failed: 0 });
+        let kept = fs::read_dir(state_dir.join("jobs"))?
+            .filter_map(|e| e.ok())
+            .filter(|e| parse_job_num(&e.file_name().to_string_lossy()).is_some())
+            .count();
+        assert_eq!(kept, 600);
+
+        let later = now_ms + 25 * 60 * 60 * 1000;
+        let report2 = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 0, max_finished: 1 }, later)?;
+        assert_eq!(report2.jobs, 599);
+        assert_eq!(report2.failed, 0);
+        let kept_later = fs::read_dir(state_dir.join("jobs"))?
+            .filter_map(|e| e.ok())
+            .filter(|e| parse_job_num(&e.file_name().to_string_lossy()).is_some())
+            .count();
+        assert_eq!(kept_later, 1);
+
+        let _ = fs::remove_dir_all(&state_dir);
+        Ok(())
+    }
+
+    #[test]
+    fn prune_removes_leftover_staged_directories() -> io::Result<()> {
+        let state_dir = temp_state("leftover")?;
+        let leftover = state_dir.join("jobs").join(".prune-j8");
+        fs::create_dir_all(&leftover)?;
+        fs::write(leftover.join("meta.json"), b"{}")?;
+        let report = prune_finished_jobs_at(&state_dir, JobRetention { max_age_days: 0, max_finished: 0 }, 1)?;
+        assert_eq!(report.failed, 0);
+        assert!(!leftover.exists());
         let _ = fs::remove_dir_all(&state_dir);
         Ok(())
     }

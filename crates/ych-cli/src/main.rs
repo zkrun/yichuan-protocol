@@ -1104,9 +1104,14 @@ async fn run(cli: Cli) -> Result<u8> {
             if cli.json {
                 outln!("{}", serde_json::to_string(&report)?);
             } else {
-                outln!("pruned {} finished job(s) and {} expired exec key(s)", report.jobs, report.exec_keys);
+                outln!(
+                    "pruned {} finished job(s) and {} expired exec key(s); {} deletion(s) failed",
+                    report.jobs,
+                    report.exec_keys,
+                    report.failed
+                );
             }
-            Ok(0)
+            Ok(if report.failed == 0 { 0 } else { 1 })
         }
         Cmd::Shim { .. } | Cmd::PtyGate { .. } | Cmd::PtyPipe { .. } => unreachable!("handled in main"),
         Cmd::Whoami { host } => {

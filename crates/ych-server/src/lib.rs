@@ -185,8 +185,11 @@ where
     // Prune old finished jobs and their expired exec idempotency bindings once
     // on startup before accepting requests (spec §7).
     match jobs::prune_finished_jobs(&cfg.state_dir, cfg.job_retention()) {
-        Ok(report) if report.jobs > 0 || report.exec_keys > 0 => {
-            eprintln!("ychd: pruned {} finished job(s) and {} expired exec key(s)", report.jobs, report.exec_keys);
+        Ok(report) if report.jobs > 0 || report.exec_keys > 0 || report.failed > 0 => {
+            eprintln!(
+                "ychd: pruned {} finished job(s) and {} expired exec key(s); {} deletion(s) failed",
+                report.jobs, report.exec_keys, report.failed
+            );
         }
         Ok(_) => {}
         Err(e) => eprintln!("ychd: job prune warning: {e}"),
