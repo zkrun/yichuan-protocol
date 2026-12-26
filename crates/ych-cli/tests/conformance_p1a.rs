@@ -17,6 +17,8 @@ struct Harness {
     dir: tempfile::TempDir,
     port: u16,
     daemon: Option<Child>,
+    /// `HOME` of the daemon; `None` inherits the test's.
+    home: Option<PathBuf>,
 }
 
 impl Harness {
@@ -42,18 +44,18 @@ impl Harness {
                  [hosts.t]\nurl = \"https://127.0.0.1:{port}\"\nfp = \"{host_fp}\"\n"
             ),
         )?;
-        let mut h = Harness { dir, port, daemon: None };
+        let mut h = Harness { dir, port, daemon: None, home: None };
         h.start_daemon()?;
         Ok(h)
     }
 
     fn start_daemon(&mut self) -> R {
-        let child = Command::new(YCH)
-            .arg("daemon")
-            .arg(self.dir.path().join("host/daemon.toml"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+        let mut cmd = Command::new(YCH);
+        cmd.arg("daemon").arg(self.dir.path().join("host/daemon.toml")).stdout(Stdio::null()).stderr(Stdio::null());
+        if let Some(home) = &self.home {
+            cmd.env("HOME", home);
+        }
+        let child = cmd.spawn()?;
         self.daemon = Some(child);
         let deadline = Instant::now() + Duration::from_secs(10);
         while std::net::TcpStream::connect(("127.0.0.1", self.port)).is_err() {
@@ -215,6 +217,27 @@ fn budget_and_daemon_restart() -> R {
         }
     }
     assert_eq!(last, 7);
+    Ok(())
+}
+
+/// spec §11: the time to open the session (a slow login profile) is part of
+/// the exec's `wait_ms`, so the first command on a host still ends with 75
+/// inside a short budget, not with a transport timeout.
+#[cfg_attr(windows, ignore = "unix-only: no login environment is captured on Windows")]
+#[test]
+fn slow_login_profile_stays_in_budget() -> R {
+    let mut h = Harness::start(8)?; // ≈ 3 s of waiting, HTTP timeout ≈ 5.5 s
+    h.stop_daemon();
+    let home = h.dir.path().join("home");
+    std::fs::create_dir(&home)?;
+    std::fs::write(home.join(".bash_profile"), "sleep 3\n")?;
+    h.home = Some(home);
+    h.start_daemon()?;
+    let started = Instant::now();
+    let out = h.ych_with(&h.config(), &["sh", "t"], Some("sleep 8; exit 7\n"))?;
+    let took = started.elapsed();
+    assert_eq!(code(&out), 75, "after {took:?}\nstderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(took >= Duration::from_secs(3), "the profile did not run: {took:?}");
     Ok(())
 }
 
