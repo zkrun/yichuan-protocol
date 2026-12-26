@@ -403,6 +403,75 @@ fn stdin_file_and_pty_flags() -> R {
     Ok(())
 }
 
+/// T-02: a script or `--stdin` file without content fails before any request.
+/// It used to start a job that ended at once with exit 0 and no output.
+#[test]
+fn empty_script_or_input_starts_no_job() -> R {
+    let h = Harness::start()?;
+    let input = h.work("input.txt");
+    fs::write(&input, "for i in 1 2 3; do echo $i; done\n")?;
+    let input = pstr(&input)?;
+    let empty = h.work("empty.txt");
+    fs::write(&empty, "")?;
+    let empty = pstr(&empty)?;
+
+    // The script file given as --stdin, and nothing on the local stdin.
+    let out = h.ych(&["sh", "t", "--stdin", &input], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("empty") && stderr(&out).contains("not the script itself"), "{}", stderr(&out));
+
+    for blank in [&b""[..], b"\r\n", b"\xef\xbb\xbf\r\n"] {
+        let out = h.ych(&["sh", "t"], Some(blank))?;
+        assert_eq!(code(&out), 255, "{blank:?}: {} / {}", stdout(&out), stderr(&out));
+        assert!(stderr(&out).contains("no job was started"), "{}", stderr(&out));
+    }
+
+    let out = h.ych(&["x", "t", "--stdin", &empty, "--", "sort"], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("is empty"), "{}", stderr(&out));
+
+    let out = h.ych(&["x", "t", "--stdin", "-", "--", "sort"], None)?;
+    assert_eq!(code(&out), 255, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("ych sh HOST"), "{}", stderr(&out));
+
+    let jobs = h.call("job.list", &json!({}))?;
+    assert_eq!(jobs["jobs"], json!([]), "a job was started: {jobs}");
+    Ok(())
+}
+
+/// T-02: a script with Windows line ends runs on a POSIX host; a `--stdin`
+/// file is data and keeps them, with a note on stderr.
+#[test]
+#[cfg_attr(windows, ignore = "unix-only: the host must have a POSIX shell")]
+fn crlf_script_runs_and_crlf_input_is_kept() -> R {
+    let h = Harness::start()?;
+    // What PowerShell sends for `Get-Content -Raw FILE | ych sh t`: one more
+    // CRLF at the end, which was `$'\r': command not found` (exit 127).
+    let piped = b"for i in 1 2; do echo n$i; done\n\r\n";
+    let whole = b"\xef\xbb\xbffor i in 1 2\r\ndo\r\n  echo n$i\r\ndone\r\n";
+    for script in [&piped[..], whole] {
+        let out = h.ych(&["--json", "sh", "t"], Some(script))?;
+        assert_eq!(code(&out), 0, "{} / {}", stdout(&out), stderr(&out));
+        let v: Value = serde_json::from_slice(&out.stdout)?;
+        assert_eq!(v["out"]["stdout_bytes"], "n1\nn2\n".len(), "{v}");
+        assert_eq!(v["out"]["stderr_bytes"], 0, "{v}");
+    }
+    // A CR inside a line stays.
+    let out = h.ych(&["--json", "sh", "t"], Some(b"printf %s 'a\rb'\r\n"))?;
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(v["out"]["stdout_bytes"], 3, "{v}");
+
+    let data = "a\r\nb\r\n";
+    let file = h.work("crlf.txt");
+    fs::write(&file, data)?;
+    let out = h.ych(&["--json", "x", "t", "--stdin", &pstr(&file)?, "--", "cat"], None)?;
+    assert_eq!(code(&out), 0, "{} / {}", stdout(&out), stderr(&out));
+    assert!(stderr(&out).contains("CRLF"), "{}", stderr(&out));
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(v["out"]["stdout_bytes"], data.len(), "{v}");
+    Ok(())
+}
+
 /// A `job.input` interrupted after sending leaves a pending record with the job; `ych pending` resolves it through `op.get {key, op: job.input, job}` and never resends.
 #[test]
 #[cfg_attr(windows, ignore = "unix-only: P3-07 CLI needs the POSIX shim")]

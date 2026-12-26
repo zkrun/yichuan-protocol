@@ -19,7 +19,7 @@ pub struct ExecInteract {
     /// Keep the job's stdin open as a pipe; answer prompts with `ych in`
     #[arg(long, conflicts_with_all = ["stdin", "pty"])]
     pub pipe: bool,
-    /// Use this local UTF-8 file as the job's stdin
+    /// Use this local UTF-8 file as the job's stdin (`ych sh` still reads its script from stdin)
     #[arg(long, value_name = "FILE", conflicts_with = "pty")]
     pub stdin: Option<PathBuf>,
     /// Run in a terminal on the host (needs tmux there); optional size COLSxROWS
@@ -33,10 +33,16 @@ impl ExecInteract {
             args.stdin = Some(Stdin::Mode(StdinMode::Pipe));
         }
         if let Some(path) = &self.stdin {
+            if path.as_os_str() == "-" {
+                bail!("--stdin takes a file, not -; to run a script from stdin use ych sh HOST");
+            }
             let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
             let text = String::from_utf8(bytes).map_err(|_| {
                 anyhow::anyhow!("{} is not UTF-8; upload it with ych put and redirect it in ych sh", path.display())
             })?;
+            if text.is_empty() {
+                bail!("{} is empty; no job was started. Without --stdin the job gets an empty stdin", path.display());
+            }
             args.stdin = Some(Stdin::Text(StdinText { text }));
         }
         if let Some(size) = &self.pty {

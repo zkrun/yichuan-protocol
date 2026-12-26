@@ -1,6 +1,7 @@
 name: release
 
-# A tag vX.Y.Z builds, tests and publishes the Linux binaries (ADR-0019).
+# A tag vX.Y.Z builds, tests and publishes the binaries for Linux
+# (ADR-0019) and Windows (ADR-0021).
 # Pull requests that touch these files run everything except the publish job.
 on:
   push:
@@ -10,6 +11,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/scripts/smoke.sh
+      - .github/scripts/smoke-windows.ps1
       - .github/scripts/third-party-licenses.py
   workflow_dispatch:
 
@@ -111,7 +113,7 @@ jobs:
         if: ${{ matrix.arch == 'x86_64' }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/third-party-licenses.py "$TARGET" > dist/THIRD-PARTY-LICENSES.txt
+          python3 .github/scripts/third-party-licenses.py "$TARGET" x86_64-pc-windows-msvc > dist/THIRD-PARTY-LICENSES.txt
           wc dist/THIRD-PARTY-LICENSES.txt
           grep -q '^ring ' dist/THIRD-PARTY-LICENSES.txt
 
@@ -122,9 +124,65 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Tests, build and smoke test for Windows. The C runtime is linked in, so
+  # the file needs no Visual C++ redistributable.
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      NAME: ych-windows-x86_64
+      RUSTFLAGS: -C target-feature=+crt-static
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: 1
+    steps:
+      - *checkout
+
+      - name: Install the Rust toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      - name: Run all tests
+        env:
+          YCH_TEST_SHIM_IN_JOB: 1 # see ./check
+        run: cargo test --locked --workspace --target "$TARGET" --no-fail-fast -- --quiet
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET" -p ych-cli
+          mkdir dist
+          cp "target/$TARGET/release/ych.exe" "dist/$NAME.exe"
+          ls -l dist
+          objdump -p "dist/$NAME.exe" | grep 'DLL Name' | tee dlls.txt
+          if grep -Eqi 'vcruntime|msvcp|ucrtbase|api-ms-win-crt' dlls.txt; then
+            echo "needs the Visual C++ runtime" >&2
+            exit 1
+          fi
+
+      - name: Smoke test in Windows PowerShell
+        shell: powershell
+        run: .github\scripts\smoke-windows.ps1 "dist\$env:NAME.exe"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.NAME }}
+          path: dist/
+          if-no-files-found: error
+
   publish:
     if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
-    needs: [test, build]
+    needs: [test, build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -145,8 +203,8 @@ jobs:
           set -euo pipefail
           cp LICENSE dist/
           cd dist
-          sha256sum ych-linux-aarch64 ych-linux-x86_64 > SHA256SUMS
+          sha256sum ych-linux-aarch64 ych-linux-x86_64 ych-windows-x86_64.exe > SHA256SUMS
           cat SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
-            ych-linux-x86_64 ych-linux-aarch64 SHA256SUMS LICENSE THIRD-PARTY-LICENSES.txt
+            ych-linux-x86_64 ych-linux-aarch64 ych-windows-x86_64.exe SHA256SUMS LICENSE THIRD-PARTY-LICENSES.txt

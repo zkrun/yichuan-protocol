@@ -55,7 +55,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 ## Status
 
 Early: version 0.2.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
-for Linux; other systems build from source.
+for Linux and, from v0.3.0, Windows (x86_64); other systems build from source.
 
 | Host | State |
 |---|---|
@@ -107,9 +107,30 @@ one, and machines outside its network cannot connect.
    sha256sum -c --ignore-missing SHA256SUMS && install -D -m 755 "$f" ~/.local/bin/ych
    ```
 
+   On Windows (x86_64, from v0.3.0), in PowerShell. It downloads one file, compares
+   it with its checksum and installs it for your account:
+
+   ```powershell
+   $f = 'ych-windows-x86_64.exe'
+   $base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
+   $dir = "$env:LOCALAPPDATA\Programs\ych"
+   $ProgressPreference = 'SilentlyContinue'
+   Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
+   Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
+   $want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
+   if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
+     New-Item -ItemType Directory -Force $dir | Out-Null
+     Move-Item -Force $f "$dir\ych.exe"
+     $env:Path += ";$dir"
+     ych --version
+   } else { Write-Error 'Checksum mismatch: nothing was installed.' }
+   ```
+
+   `ych` is then found in this window. To keep it, add `%LOCALAPPDATA%\Programs\ych`
+   to your user `PATH` in the Windows settings.
+
    Elsewhere, build it with the Rust toolchain. The first build takes a while: run
-   it in the background if your tool calls have a time limit. Windows is tested,
-   macOS is not.
+   it in the background if your tool calls have a time limit. macOS is not tested.
 
    ```sh
    git clone https://github.com/zkrun/yichuan-protocol.git

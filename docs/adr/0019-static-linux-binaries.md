@@ -1,6 +1,6 @@
 # 0019: Prebuilt Linux binaries, static with musl
 
-- Status: accepted
+- Status: accepted; Windows added by ADR-0021
 - Date: 2026-12-25
 
 ## Context

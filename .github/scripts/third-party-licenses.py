@@ -1,6 +1,6 @@
 """Print the license texts of every crate linked into a release build.
 
-Usage: python3 third-party-licenses.py TARGET > THIRD-PARTY-LICENSES.txt
+Usage: python3 third-party-licenses.py TARGET... > THIRD-PARTY-LICENSES.txt
 Follows normal and build dependencies of ych-cli; dev dependencies are left out.
 """
 import html
@@ -10,9 +10,9 @@ import re
 import subprocess
 import sys
 
-target = sys.argv[1]
+platforms = [arg for target in sys.argv[1:] for arg in ("--filter-platform", target)]
 meta = json.loads(subprocess.check_output(
-    ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target]))
+    ["cargo", "metadata", "--locked", "--format-version", "1", *platforms]))
 packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
 todo = [p["id"] for p in meta["packages"] if p["name"] == "ych-cli"]

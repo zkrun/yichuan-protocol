@@ -127,3 +127,29 @@ fn utf8_view() -> R {
     assert!(view.contains("中文"), "expected 中文 in the view, got {view:?}");
     Ok(())
 }
+
+/// T-02: `--stdin FILE` from a Windows client arrives whole, also when the
+/// client's own stdin is empty, as under an agent's tool call.
+#[test]
+fn stdin_file_reaches_the_job() -> R {
+    let h = Harness::start()?;
+    let file = h.work("input.txt");
+    let text: String = (1..=90).map(|n| format!("line {n}\n")).collect();
+    fs::write(&file, &text)?;
+    let file = file.to_str().ok_or("path is not UTF-8")?;
+    let out = h.ych(&["--json", "x", "t", "--stdin", file, "--", "findstr.exe", "line"], None)?;
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(v["out"]["lines"], 90, "{v}");
+    Ok(())
+}
+
+/// T-02: a script for a Windows host keeps its CRLF line ends; they are part
+/// of a here-string.
+#[test]
+fn crlf_script_is_kept() -> R {
+    let h = Harness::start()?;
+    let out = h.ych(&["--json", "sh", "t"], Some(b"$s = @'\r\na\r\nb\r\n'@\r\nexit $s.Length\r\n"))?;
+    assert_eq!(out.status.code(), Some(4), "{}", String::from_utf8_lossy(&out.stdout));
+    Ok(())
+}
