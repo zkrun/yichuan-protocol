@@ -19,3 +19,9 @@ hosts in its ych config, over stdio or HTTP. See `docs/mcp.md`.
 relay you run yourself. It forwards encrypted bytes and cannot read or forge
 requests (ADR-0022, spec §20). Setup: `ych relay init`, `ych up --relay`,
 `ych join`. Prefer Tailscale, an open port or `ych up --url` where they work.
+
+## First command on a host with a slow login profile (PR #17)
+
+Reading the login environment now counts towards the wait of an `exec`. With a
+short budget the first command could end with exit 255 and a timeout although
+its job had started; it now ends with 75 and the job id.

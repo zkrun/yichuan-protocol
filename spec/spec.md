@@ -323,7 +323,11 @@ idempotency replays MUST NOT apply changes.
 A waiting call returns as soon as the job is final or `awaiting_input`
 (§12.10), or when `wait_ms` elapses, with the current state. Its last
 evaluation (§12.10, at most 300 ms) may end after `wait_ms`; rendering the
-answer's `out.view` is not part of either bound. Clients SHOULD keep each request ≤ 50 s and loop.
+answer's `out.view` is not part of either bound. For `exec`, `wait_ms` counts
+from the receipt of the request, so opening the session (§10) is part of it.
+However long that took, the wait left once the job has started is never less
+than 500 ms, or than `wait_ms` if that is smaller. Clients SHOULD keep each
+request ≤ 50 s and loop.
 
 ## 12. Jobs
 
