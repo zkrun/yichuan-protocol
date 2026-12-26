@@ -126,7 +126,7 @@ A protocol change = `spec/spec.md` + `ych-proto` types + a conformance test,
 
 Set `version` in `Cargo.toml`, write `docs/releases/vX.Y.Z.md`, wait for green CI on
 main, then push the tag `vX.Y.Z`. `.github/workflows/release.yml` tests, builds and
-publishes the Linux binaries (ADR-0019); never upload files by hand.
+publishes the Linux and Windows binaries (ADR-0019, ADR-0021); never upload files by hand.
 
 ## Commands
 

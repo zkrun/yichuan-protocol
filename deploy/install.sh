@@ -27,7 +27,7 @@ fetch() { # URL FILE
 # Everything runs from here, so that a download cut short runs nothing.
 main() {
     [ "$(uname -s)" = Linux ] ||
-        fail "ready-made files are for Linux only; elsewhere: cargo install --locked --git https://github.com/zkrun/yichuan-protocol ych-cli"
+        fail "this script is for Linux only; for Windows see https://github.com/zkrun/yichuan-protocol#connect-a-host, elsewhere: cargo install --locked --git https://github.com/zkrun/yichuan-protocol ych-cli"
     case "$(uname -m)" in
         x86_64 | amd64) arch=x86_64 ;;
         aarch64 | arm64) arch=aarch64 ;;

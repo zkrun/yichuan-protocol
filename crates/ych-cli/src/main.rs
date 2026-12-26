@@ -32,6 +32,7 @@ mod doctor;
 mod manage;
 mod pairing;
 mod schema;
+mod script;
 
 #[derive(Parser, Debug)]
 #[command(name = "ych", version, about = "驿传 Yichuan: remote execution for AI agents")]
@@ -1091,11 +1092,7 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(render_job(&cli, host, &r))
         }
         Cmd::Sh { host, opts } => {
-            let mut script = String::new();
-            if std::io::stdin().is_terminal() {
-                bail!("ych sh reads the script from stdin, e.g. ych sh HOST <<'EOF' ... EOF");
-            }
-            std::io::stdin().read_to_string(&mut script)?;
+            let script = script::read(opts.interact.stdin.is_some())?;
             let r = start_job(&cli, host, opts, exec_args(opts, None, Some(script))?).await?;
             Ok(render_job(&cli, host, &r))
         }
@@ -1554,8 +1551,9 @@ fn parse_edits(input: &str) -> Result<Vec<Edit>> {
     }
 }
 
-async fn start_job(cli: &Cli, host: &str, opts: &ExecOpts, args: ExecArgs) -> Result<JobResult> {
+async fn start_job(cli: &Cli, host: &str, opts: &ExecOpts, mut args: ExecArgs) -> Result<JobResult> {
     let client = connect(cli, host)?;
+    api(script::line_ends(&client, &mut args).await)?;
     api(if opts.no_wait { client.exec_no_wait(args).await } else { client.exec(args).await })
 }
 

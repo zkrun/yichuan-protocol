@@ -55,7 +55,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 ## Status
 
 Early: version 0.3.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
-for Linux; other systems build from source.
+for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
 |---|---|
@@ -126,9 +126,31 @@ Afterwards:
 `SHA256SUMS` from [Releases](https://github.com/zkrun/yichuan-protocol/releases), check
 it, put it in place and run `ych up`. The script is [deploy/install.sh](deploy/install.sh).
 
-**If the agent's machine is not Linux:** build with the Rust toolchain. The first build
-takes a while: run it in the background if your tool calls have a time limit. Windows
-is tested, macOS is not.
+**If the agent's machine runs Windows** (x86_64): install or update with these commands in
+PowerShell instead of the first step in the letter. They download one file, compare it
+with its checksum and install it for your account:
+
+```powershell
+$f = 'ych-windows-x86_64.exe'
+$base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
+$dir = "$env:LOCALAPPDATA\Programs\ych"
+$ProgressPreference = 'SilentlyContinue'
+Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
+Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
+$want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
+if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Move-Item -Force $f "$dir\ych.exe"
+  $env:Path += ";$dir"
+  ych --version
+} else { Write-Error 'Checksum mismatch: nothing was installed.' }
+```
+
+`ych` is then found in this window. To keep it, add `%LOCALAPPDATA%\Programs\ych` to your
+user `PATH` in the Windows settings.
+
+**On other systems:** build with the Rust toolchain. The first build takes a while: run
+it in the background if your tool calls have a time limit. macOS is not tested.
 
 ```sh
 git clone https://github.com/zkrun/yichuan-protocol.git
