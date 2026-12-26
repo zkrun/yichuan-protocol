@@ -89,15 +89,23 @@ The host is the computer that your agent will work on. The AI there can do this 
 [project page](https://yichuan-protocol.pages.dev/en/#start), then pass the letter it gives
 you to the agent that will connect. By hand, the steps are the same.
 
-**If you are the AI doing the setup:** check the system first. For Windows follow
-[Windows host](#windows-host), for Linux with systemd the steps below; macOS is not tested.
-Tailscale is the default route: check with `tailscale status` that this computer is signed
-in, and if not, help the user set it up first. Remind the user that the agent's machine must
-be in the same tailnet. Choose another way only if the user asks for a tunnel or a public
-address. Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
-have no terminal for it, give the command to the user to run. The code in the letter grants
-all rights of this account: hand the letter to the user unchanged, do not use the code
-yourself and do not send it anywhere else.
+**If you are the AI doing the setup:** before you start, ask the user one question: "Where does
+the agent that will connect run?" Choose the route from the answer, say which one it is and
+what the user has to do, and begin once they agree.
+
+| Answer | Route |
+|---|---|
+| Their own computer or server, where software can be installed | Tailscale on both machines, signed in to the same account. Check this computer with `tailscale status`; if it is not ready, help the user set it up |
+| A web AI or a cloud sandbox without Tailscale | HTTPS tunnel. Say first that it needs their own domain and a Cloudflare account, and that the sandbox must be allowed to reach that domain |
+| Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
+
+- An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.
+- For Windows follow [Windows host](#windows-host), for Linux with systemd the steps below;
+  macOS is not tested.
+- Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
+  have no terminal for it, give the command to the user to run.
+- The code in the letter grants all rights of this account: hand the letter to the user
+  unchanged, do not use the code yourself and do not send it anywhere else.
 
 On a Linux host, run one command and send the letter it prints to your agent. The host
 needs systemd, and you need `sudo` there.

@@ -230,15 +230,15 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
   <h2>Let your agent set it up</h2>
   <p class="lead">The host is the computer that your agent will work on, Windows or Linux. No SSH key needed.</p>
   <ol class="steps">
-    <li>Install Tailscale on the host and on the agent’s machine, and sign in to the same account.</li>
-    <li>Send the message below to the AI on the host. It installs the service and gives you a letter.</li>
+    <li>Send the message below to the AI on the host. It asks where your agent runs and picks the way to connect.</li>
+    <li>It helps you set up the network, installs the service and gives you a letter.</li>
     <li>Within 10 minutes, send the letter unchanged to your agent. Once it has run a command on the host, you are connected.</li>
   </ol>
   <div class="byhand">
     <h3>Send this to the AI on the host</h3>
 <pre class="ask-ai" tabindex="0" aria-label="Message for the AI on the host"><code><span class="cmd">Please set up this computer as a Yichuan host, so that another agent of mine can connect and run commands on it.
 The steps for Linux and Windows are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
-Use Tailscale: first check that it is installed and signed in here. If not, help me set it up.
+Before you start, ask me where that agent runs, choose the way to connect for me, and guide me step by step.
 Tell me when you need a password or administrator rights; I will confirm that myself.
 At the end, give me the letter that ych prints, word for word. Do not use the code in it yourself.</span></code></pre>
     <p class="tip">No AI on the host? On Linux, run this yourself; the result is the same. For Windows, see <a href="https://github.com/zkrun/yichuan-protocol#windows-host">the steps</a>.</p>
@@ -266,7 +266,7 @@ Your machine must be in my tailnet.
       <h3>Have this ready</h3>
       <ul>
         <li>A host with Windows 10/11 (x86_64) or Linux with systemd, where you have administrator rights or can use <code>sudo</code></li>
-        <li>No Tailscale on the agent’s machine, as in the sandbox of a web AI? Use an HTTPS tunnel; it needs your own domain. Read the <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">tunnel guide</a>, then change “Use Tailscale” in the message to “Use an HTTPS tunnel”</li>
+        <li>Easiest is Tailscale on the agent’s machine too, signed in to the same account. Where that is not possible, an HTTPS tunnel works; for now it needs your own domain</li>
         <li>If the letter has expired, have the AI on the host print a new one</li>
       </ul>
       <p>Windows hosts run jobs and edit files but take no interactive input yet. Other ways to connect are in the <a href="https://github.com/zkrun/yichuan-protocol#connect-a-host">README</a>.</p>

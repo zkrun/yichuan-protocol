@@ -230,15 +230,15 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
   <h2>交给 agent 来装</h2>
   <p class="lead">主机是要让 agent 来操作的那台电脑，Windows 和 Linux 都行。不用给 SSH 密钥。</p>
   <ol class="steps">
-    <li>在主机和 agent 的机器上都装好 Tailscale，登录同一个账号。</li>
-    <li>把下面这段话发给主机上的 AI。它装好服务，给你一封信。</li>
+    <li>把下面这段话发给主机上的 AI。它先问你 agent 在哪里运行，再选连接方式。</li>
+    <li>它带你连好网络，装好服务，给你一封信。</li>
     <li>10 分钟内把信原样发给 agent。它在主机上跑通一条命令，就接上了。</li>
   </ol>
   <div class="byhand">
     <h3>发给主机上的 AI</h3>
 <pre class="ask-ai" tabindex="0" aria-label="发给主机上的 AI 的话"><code><span class="cmd">请把这台电脑装成驿传主机，让我的另一个 agent 能连进来执行命令。
 步骤在这里，Linux 和 Windows 都有：https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
-看“接上一台主机”一节。走 Tailscale：先检查这台电脑装好、登录了没有，没有就带我弄好。
+看“接上一台主机”一节。动手前先问我那个 agent 在哪里运行，替我选好连接方式，再一步步带我做。
 需要密码或管理员权限时告诉我，由我来确认。
 最后把 ych 打印的信原样给我，不要自己用里面的配对码。</span></code></pre>
     <p class="tip">主机上没有 AI？Linux 上自己运行这条命令，效果一样；Windows 见<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#windows-主机">安装步骤</a>。</p>
@@ -266,7 +266,7 @@ Your machine must be in my tailnet.
       <h3>先准备好</h3>
       <ul>
         <li>主机是 Windows 10/11（x86_64），或带 systemd 的 Linux，你有管理员权限或能用 <code>sudo</code></li>
-        <li>agent 的机器装不了 Tailscale，比如网页版 AI 的沙箱：改走 HTTPS 隧道，要有自己的域名。先看<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">隧道说明</a>，再把那段话里的“走 Tailscale”改成“走 HTTPS 隧道”</li>
+        <li>agent 的机器能装 Tailscale 最省事，两边登录同一个账号就行；装不了就走 HTTPS 隧道，目前要有自己的域名</li>
         <li>信过期了，让主机上的 AI 按说明再打印一封</li>
       </ul>
       <p>Windows 主机能跑作业、改文件，暂不支持交互输入。其他连接方式见 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#接上一台主机">README</a>。</p>
