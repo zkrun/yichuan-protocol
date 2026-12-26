@@ -199,6 +199,18 @@ enum Cmd {
         #[arg(long, value_name = "PATH")]
         daemon_config: Option<PathBuf>,
     },
+    /// Remove old finished jobs and expired exec idempotency keys (host-local)
+    Prune {
+        /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
+        #[arg(long, value_name = "PATH")]
+        daemon_config: Option<PathBuf>,
+        /// Override job_retain_days (0 disables age pruning)
+        #[arg(long)]
+        retain_days: Option<u32>,
+        /// Override job_retain_max (0 disables count pruning)
+        #[arg(long)]
+        retain_max: Option<usize>,
+    },
     /// Internal: per-job supervisor started by the daemon
     #[command(hide = true)]
     Shim { dir: PathBuf },
@@ -1079,6 +1091,30 @@ async fn run(cli: Cli) -> Result<u8> {
             ych_server::lockdown::unlock(&dir)?;
             ych_server::journal::local_event(&dir, "unlock")?;
             Ok(0)
+        }
+        Cmd::Prune { daemon_config, retain_days, retain_max } => {
+            let cfg_path = daemon_config_path(daemon_config.as_deref())?;
+            let cfg = ych_server::DaemonConfig::load(&cfg_path)
+                .with_context(|| format!("load daemon config {}", cfg_path.display()))?;
+            let mut retention = cfg.job_retention();
+            if let Some(days) = retain_days {
+                retention.max_age_days = *days;
+            }
+            if let Some(max) = retain_max {
+                retention.max_finished = *max;
+            }
+            let report = ych_server::jobs::prune_finished_jobs(&cfg.state_dir, retention)?;
+            if cli.json {
+                outln!("{}", serde_json::to_string(&report)?);
+            } else {
+                outln!(
+                    "pruned {} finished job(s) and {} expired exec key(s); {} deletion(s) failed",
+                    report.jobs,
+                    report.exec_keys,
+                    report.failed
+                );
+            }
+            Ok(if report.failed == 0 { 0 } else { 1 })
         }
         Cmd::Shim { .. } | Cmd::PtyGate { .. } | Cmd::PtyPipe { .. } => unreachable!("handled in main"),
         Cmd::Whoami { host } => {

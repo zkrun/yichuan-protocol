@@ -557,12 +557,14 @@ pub fn run(dir: &Path) -> Result<()> {
     }
 
     // 8. Output readers: one thread per stream; each reports EOF.
+    let log_failed = Arc::new(AtomicBool::new(false));
     let (eof_tx, eof_rx) = mpsc::channel::<()>();
     let mut readers = Vec::new();
     let streams: [(OwnedHandle, u8); 2] = [(stdout_read, STDOUT), (stderr_read, STDERR)];
     for (handle, stream) in streams {
         let mut pipe = std::fs::File::from(handle);
         let log = Arc::clone(&log);
+        let log_failed = Arc::clone(&log_failed);
         let tx = eof_tx.clone();
         let redactor = Arc::clone(&redactor);
         let scope = scope.clone();
@@ -581,9 +583,14 @@ pub fn run(dir: &Path) -> Result<()> {
                     }
                 }
             });
-            redactor.scrub_stream(&scope, chunks, Policy::RegisteredOnly, |safe| {
-                if let Ok(mut writer) = log.lock() {
-                    let _ = writer.append(stream, safe);
+            redactor.scrub_stream(&scope, chunks, Policy::RegisteredOnly, |safe| match log.lock() {
+                Ok(mut writer) => {
+                    if writer.append(stream, safe).is_err() {
+                        log_failed.store(true, Ordering::SeqCst);
+                    }
+                }
+                Err(_) => {
+                    log_failed.store(true, Ordering::SeqCst);
                 }
             });
             let _ = tx.send(());
@@ -815,6 +822,9 @@ pub fn run(dir: &Path) -> Result<()> {
             Err(_) => break,
         }
     }
+    if let Ok(mut w) = log.lock() {
+        w.flush_stats();
+    }
     finish(ExitInfo {
         code: exit_code,
         signal: exit_signal,
@@ -822,7 +832,7 @@ pub fn run(dir: &Path) -> Result<()> {
         end_ms: crate::now_ms(),
         error: None,
         stopped,
-        output_incomplete: false,
+        output_incomplete: log_failed.load(Ordering::SeqCst),
     })?;
     // Last: close the job handle (KILL_ON_JOB_CLOSE ends any stragglers).
     drop(job);
