@@ -391,7 +391,7 @@ fn bearer_listener(cfg: &ych_server::DaemonConfig) -> Result<std::net::SocketAdd
 /// Whether `url` leads to a daemon: ychd answers 401 without a token. Only a
 /// hint: a wrong host is found by `ych join`, which compares the host id.
 async fn leads_to_a_daemon(url: &str) -> bool {
-    let entry = HostEntry { url: url.to_owned(), fp: String::new(), host_id: None, proxy: None, token_file: None };
+    let entry = HostEntry { url: url.to_owned(), ..HostEntry::default() };
     let cfg = ClientConfig {
         budget_s: None,
         preconnect: None,
@@ -510,6 +510,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
             host_id: Some(code.host_id.clone()),
             proxy: None,
             token_file: bearer.then(|| dir.join(&token_name)),
+            ..HostEntry::default()
         },
     );
 
