@@ -502,18 +502,22 @@ mod tests {
             let result = run(&dir2, &dir2, &mut sink, &|| stop2.load(Ordering::SeqCst));
             let _ = done_tx.send(result);
         });
-        let deadline = Instant::now() + Duration::from_secs(60);
+        // Each record syncs a file, so the total depends on the disk (15 s to
+        // over 60 s on Windows runners): only a standstill is a failure.
+        let (mut acked, mut progress) = (0, Instant::now());
         loop {
-            if let Ok(ack) = read_state::<InputAck>(&dir.join(INPUT_ACK))
-                && let Some(ack) = ack
-                && ack.n == 2000
+            if let Ok(Some(ack)) = read_state::<InputAck>(&dir.join(INPUT_ACK))
+                && ack.n != acked
             {
+                (acked, progress) = (ack.n, Instant::now());
+            }
+            if acked == 2000 {
                 break;
             }
-            if Instant::now() >= deadline {
+            if progress.elapsed() >= Duration::from_secs(30) {
                 stop.store(true, Ordering::SeqCst);
                 let _ = handle.join();
-                return Err(io::Error::other("2000 records were not acknowledged in time"));
+                return Err(io::Error::other(format!("no progress for 30 s after record {acked} of 2000")));
             }
             std::thread::sleep(Duration::from_millis(5));
         }
