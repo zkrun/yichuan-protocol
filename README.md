@@ -272,7 +272,9 @@ for i in 1 2 3; do echo tick $i; sleep 1; done
 EOF
 ```
 
-To reach a host through Tailscale userspace networking, add
+If an agent's sandbox reaches the tailnet only through a proxy, join with
+`ych join CODE --proxy http://HOST:PORT` (or `socks5h://HOST:PORT`; newer than v0.4.0). For a
+host that is already connected, for example over Tailscale userspace networking, add
 `proxy = "socks5h://localhost:1055"` to the host entry and optionally
 `preconnect = "<command that restarts tailscaled>"` at the top level.
 

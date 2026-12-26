@@ -239,12 +239,69 @@ fn join_without_a_route_says_what_is_missing() -> R {
     let out = client(&dir, &["join", &fields.join(",")])?;
     let said = text(&out);
     assert!(!out.status.success(), "{said}");
-    for want in ["cannot connect to 127.0.0.1:1", "did not use up the code", "same network", "ych up --url"] {
+    for want in ["cannot connect to 127.0.0.1:1", "did not use up the code", "same network", "ych up --url", "--proxy"]
+    {
         assert!(said.contains(want), "{want:?} missing in: {said}");
     }
     assert!(!said.contains(&secret(&good)?), "{said}");
     assert!(!dir.join("client.key.pem").exists() && !dir.join("config.toml").exists());
     let out = client(&dir, &["join", &good])?;
+    assert!(out.status.success(), "{}", text(&out));
+    Ok(())
+}
+
+/// An HTTP proxy that knows one host, `host.invalid:7022`, and leads to `daemon`.
+fn connect_proxy(daemon: String) -> Res<u16> {
+    fn tunnel(mut client: TcpStream, daemon: &str) -> std::io::Result<()> {
+        let (mut head, mut byte) = (Vec::new(), [0u8]);
+        while !head.ends_with(b"\r\n\r\n") {
+            client.read_exact(&mut byte)?;
+            head.push(byte[0]);
+        }
+        if !head.starts_with(b"CONNECT host.invalid:7022 ") {
+            return client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
+        }
+        let mut host = TcpStream::connect(daemon)?;
+        client.write_all(b"HTTP/1.1 200 OK\r\n\r\n")?;
+        let (mut from_client, mut to_host) = (client.try_clone()?, host.try_clone()?);
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut from_client, &mut to_host);
+            let _ = to_host.shutdown(std::net::Shutdown::Write);
+        });
+        std::io::copy(&mut host, &mut client)?;
+        client.shutdown(std::net::Shutdown::Both)
+    }
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    std::thread::spawn(move || {
+        for client in listener.incoming().flatten() {
+            let daemon = daemon.clone();
+            std::thread::spawn(move || tunnel(client, &daemon));
+        }
+    });
+    Ok(port)
+}
+
+/// A sandbox that reaches the tailnet only through a proxy: `--proxy` is used
+/// for pairing and kept for later calls.
+#[test]
+fn join_through_a_proxy_keeps_the_proxy() -> R {
+    let h = Harness::start()?;
+    let good = code(&h, &[])?;
+    let mut fields: Vec<_> = good.split(',').collect();
+    let daemon = fields[2].trim_start_matches("https://").to_owned();
+    fields[2] = "https://host.invalid:7022";
+    let far = fields.join(",");
+    let proxy = format!("http://127.0.0.1:{}", connect_proxy(daemon)?);
+    let dir = new_dir(&h, "sandboxed")?;
+
+    let out = client(&dir, &["join", &far, "--proxy", "http://a\"b"])?;
+    assert!(!out.status.success() && !dir.join("config.toml").exists(), "{}", text(&out));
+    let out = client(&dir, &["join", &far, "--proxy", &proxy])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let config = std::fs::read_to_string(dir.join("config.toml"))?;
+    assert!(config.contains(&format!("proxy = \"{proxy}\"")), "{config}");
+    let out = client(&dir, &["whoami", "t"])?;
     assert!(out.status.success(), "{}", text(&out));
     Ok(())
 }

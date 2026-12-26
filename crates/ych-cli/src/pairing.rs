@@ -50,6 +50,18 @@ pub(super) struct JoinOptions {
     /// Keep the host in ./.ych of this directory instead of the user's config
     #[arg(long)]
     here: bool,
+    /// Reach the host through this proxy, now and later: http://HOST:PORT
+    /// (CONNECT) or socks5h://HOST:PORT
+    #[arg(long, value_name = "URL", value_parser = proxy_url)]
+    proxy: Option<String>,
+}
+
+/// Goes into TOML as it is; whether it is a proxy URL is checked on connecting.
+fn proxy_url(url: &str) -> Result<String, String> {
+    if url.is_empty() || !url.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\\') {
+        return Err("expected http://HOST:PORT or socks5h://HOST:PORT".into());
+    }
+    Ok(url.to_owned())
 }
 
 impl std::fmt::Debug for JoinOptions {
@@ -184,7 +196,7 @@ fn letter(code: &Code, minutes: u64) -> Result<String> {
 }
 
 /// Try the key listener's port before anything is sent or written: without a
-/// route, the calls below would only wait. Key mode never uses a proxy.
+/// route, the calls below would only wait. Without `--proxy` only.
 async fn check_connection(url: &str) -> Result<()> {
     let parsed = ych_client::parse_host_url(url)?;
     let host = parsed.host_str().unwrap_or_default();
@@ -204,6 +216,8 @@ async fn check_connection(url: &str) -> Result<()> {
     };
     bail!(
         "cannot connect to {host}:{port}: {error}. This attempt did not use up the code.\n{need}\n\
+         If this machine reaches that network only through a proxy, run the same command with \
+         --proxy http://HOST:PORT or --proxy socks5h://HOST:PORT.\n\
          If that is not possible, the owner runs one of these on the host and sends the new code:\n  \
          ych up --addr PUBLIC_ADDRESS   (port {port} open to the internet)\n  \
          ych up --url https://...       (through a tunnel, no open port: {TUNNEL_GUIDE})"
@@ -498,7 +512,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     );
 
     let bearer = code.fp.is_empty();
-    if !bearer {
+    if !bearer && opts.proxy.is_none() {
         check_connection(&code.url).await?;
     }
     // Named after the code: a repeated `ych join` with it finds the token the
@@ -521,13 +535,16 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
         }
         entry.push_str(&format!("fp = \"{}\"\n", code.fp));
     }
+    if let Some(proxy) = &opts.proxy {
+        entry.push_str(&format!("proxy = \"{proxy}\"\n"));
+    }
     cfg.hosts.insert(
         name.clone(),
         HostEntry {
             url: code.url.clone(),
             fp: code.fp.clone(),
             host_id: Some(code.host_id.clone()),
-            proxy: None,
+            proxy: opts.proxy.clone(),
             token_file: bearer.then(|| dir.join(&token_name)),
             ..HostEntry::default()
         },
@@ -773,10 +790,13 @@ async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
         text.insert_str(0, "cert = \"client.cert.pem\"\nkey = \"client.key.pem\"\n");
         (cfg.cert, cfg.key) = (dir.join("client.cert.pem"), dir.join("client.key.pem"));
     }
-    let entry = format!(
+    let mut entry = format!(
         "\n[hosts.\"{name}\"]\nrelay = \"{}\"\nrelay_room = \"{}\"\nrelay_token = \"{}\"\nfp = \"{}\"\nhost_id = \"{}\"\n",
         code.url, code.room, code.client_token, code.fp, code.host_id
     );
+    if let Some(proxy) = &opts.proxy {
+        entry.push_str(&format!("proxy = \"{proxy}\"\n"));
+    }
     cfg.hosts.insert(
         name.clone(),
         HostEntry {
@@ -785,6 +805,7 @@ async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
             relay: Some(code.url.clone()),
             relay_token: Some(code.client_token.clone()),
             relay_room: Some(code.room.clone()),
+            proxy: opts.proxy.clone(),
             ..HostEntry::default()
         },
     );
