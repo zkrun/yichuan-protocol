@@ -25,6 +25,10 @@ Tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorl
 
 All remote outputs and file contents are returned inside untrusted data fences.
 
+`ych_exec` and `ych_wait` return after at most 45 seconds unless `wait_secs` is given. A job that is still running keeps running: continue with `ych_wait` and its job id.
+
+`ych_exec` and `ych_fs_write` always return the `idempotency_key` they used, also with an error. When a result is unknown (for example a lost connection), call the tool again with that key and the same arguments: the command does not run twice.
+
 ## Local stdio (Claude Desktop / Cursor / Claude Code)
 
 stdio is the default transport (`ych mcp` or `ych mcp --stdio`). Diagnostics go to stderr only.
@@ -57,7 +61,7 @@ To point at a specific client config file, pass `--config`:
 
 ## Streamable HTTP (Cloud Agents)
 
-Bind to loopback by default and protect the endpoint with a Bearer token (`--token` or `YCH_MCP_TOKEN`):
+A Bearer token is always required, on loopback too: set `YCH_MCP_TOKEN` (a token given with `--token` is visible to other users of the machine in the process list).
 
 ```sh
 export YCH_MCP_TOKEN="$(openssl rand -hex 32)"
@@ -66,4 +70,4 @@ ych mcp --http 127.0.0.1:8787
 
 The JSON-RPC endpoint is `POST http://127.0.0.1:8787/mcp` with `Authorization: Bearer $YCH_MCP_TOKEN`. Place an HTTPS reverse proxy or tunnel (such as Caddy, Cloudflare Tunnel, or Tailscale Funnel) in front of it when connecting a cloud agent.
 
-Binding to a non-loopback interface is refused unless both `--allow-remote` and `--token` / `YCH_MCP_TOKEN` are explicitly set.
+Requests from web pages (any `Origin` header) get `403`, and a POST that is not `application/json` gets `415`. Binding to a non-loopback interface also needs `--allow-remote`.

@@ -92,7 +92,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
                         "description": "Environment variable overrides (null unsets a variable)."
                     },
                     "session": { "type": "string", "description": "Session name (default: main)." },
-                    "wait_secs": { "type": "number", "minimum": 0, "description": "Maximum seconds to wait in this call (bounded)." },
+                    "wait_secs": { "type": "number", "minimum": 0, "description": "Maximum seconds to wait in this call (default 45)." },
                     "timeout_secs": { "type": "number", "minimum": 1, "description": "Remote job lifetime limit in seconds." },
                     "view_budget": { "type": "integer", "minimum": 256, "description": "Max UTF-8 bytes for the summary view." },
                     "idempotency_key": { "type": "string", "description": "Optional 26-character ULID. The key used is returned with the result. If the result is unknown, retry with the same key and the same arguments; do not rerun with a new key." }
@@ -110,7 +110,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
                 "properties": {
                     "host": { "type": "string", "description": "Configured host name." },
                     "job": { "type": "string", "description": "Job id (e.g. j1)." },
-                    "wait_secs": { "type": "number", "minimum": 0, "description": "Maximum seconds to wait in this call (bounded)." },
+                    "wait_secs": { "type": "number", "minimum": 0, "description": "Maximum seconds to wait in this call (default 45)." },
                     "view_budget": { "type": "integer", "minimum": 256, "description": "Max UTF-8 bytes for the summary view." }
                 },
                 "required": ["host", "job"],
@@ -405,7 +405,11 @@ fn fmt_call_error(err: CallError) -> String {
     }
 }
 
-const UNKNOWN_RESULT: &str = "结果不明，用同一个键和同样的参数重试，不要换键重跑";
+const UNKNOWN_RESULT: &str = "The result is unknown: it may have taken effect. Retry with the same idempotency_key and the same arguments; do not rerun with a new key.";
+
+/// Wait of `ych_exec` and `ych_wait` without `wait_secs`: below the 60 s after
+/// which common MCP clients give up on a request.
+const DEFAULT_WAIT_SECS: f64 = 45.0;
 
 fn resolve_key(supplied: Option<String>) -> String {
     supplied.filter(|k| !k.is_empty()).unwrap_or_else(Client::new_idempotency_key)
@@ -433,7 +437,7 @@ fn stable_wait_ms(wait_secs: Option<f64>) -> Result<u64, String> {
             let capped = secs.min(ych_proto::MAX_WAIT_MS as f64 / 1000.0);
             Ok((capped * 1000.0) as u64)
         }
-        None => Ok(45_000),
+        None => Ok((DEFAULT_WAIT_SECS * 1000.0) as u64),
     }
 }
 
@@ -524,9 +528,7 @@ async fn run_exec_inner(config_path: &Path, input: ExecInput, key: &str) -> Resu
         None => None,
     };
 
-    // Omitted wait_secs waits at most 45 s so a client timeout does not hide the job id.
-    let wait_secs = input.wait_secs.or(Some(45.0));
-    let client = connect(config_path, &input.host, wait_secs)?;
+    let client = connect(config_path, &input.host, input.wait_secs.or(Some(DEFAULT_WAIT_SECS)))?;
     let args = ExecArgs {
         session: input.session,
         argv: input.argv,
@@ -544,7 +546,7 @@ async fn run_exec_inner(config_path: &Path, input: ExecInput, key: &str) -> Resu
 }
 
 async fn run_wait(config_path: &Path, input: WaitInput) -> Result<String, String> {
-    let client = connect(config_path, &input.host, input.wait_secs)?;
+    let client = connect(config_path, &input.host, input.wait_secs.or(Some(DEFAULT_WAIT_SECS)))?;
     let view = input.view_budget.map(|b| View { budget: Some(b), mode: None });
     let r = client.wait(&input.job, view).await.map_err(fmt_call_error)?;
     Ok(format_job_result(&input.host, &r))
@@ -727,6 +729,14 @@ mod tests {
                 def.name
             );
         }
+    }
+
+    #[test]
+    fn unknown_result_names_the_key_and_forbids_a_new_one() {
+        let msg = fmt_keyed_error("01ARZ3NDEKTSV4RRFFQ69G5FAV", CallError::Transport(anyhow::anyhow!("reset")));
+        assert!(msg.contains("idempotency_key: 01ARZ3NDEKTSV4RRFFQ69G5FAV"), "{msg}");
+        assert!(msg.contains("do not rerun with a new key"), "{msg}");
+        assert_eq!(stable_wait_ms(None), Ok(45_000));
     }
 
     #[test]
