@@ -14,12 +14,12 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tokio = { version = "1.54.2", features = ["full"] }
-ych-auth = { version = "0.4.0", path = "../ych-auth" }
-ych-client = { version = "0.4.0", path = "../ych-client" }
-ych-platform = { version = "0.4.0", path = "../ych-platform" }
-ych-proto = { version = "0.4.0", path = "../ych-proto" }
-ych-relay = { version = "0.4.0", path = "../ych-relay" }
-ych-server = { version = "0.4.0", path = "../ych-server" }
+ych-auth = { version = "0.4.1", path = "../ych-auth" }
+ych-client = { version = "0.4.1", path = "../ych-client" }
+ych-platform = { version = "0.4.1", path = "../ych-platform" }
+ych-proto = { version = "0.4.1", path = "../ych-proto" }
+ych-relay = { version = "0.4.1", path = "../ych-relay" }
+ych-server = { version = "0.4.1", path = "../ych-server" }
 
 [lints]
 workspace = true
