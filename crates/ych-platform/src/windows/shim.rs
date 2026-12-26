@@ -824,6 +824,9 @@ pub fn run(dir: &Path) -> Result<()> {
             Err(_) => break,
         }
     }
+    if let Ok(mut w) = log.lock() {
+        w.flush_stats();
+    }
     finish(ExitInfo {
         code: exit_code,
         signal: exit_signal,

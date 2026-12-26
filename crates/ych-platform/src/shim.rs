@@ -727,6 +727,9 @@ pub fn run(dir: &Path) -> Result<()> {
             Err(_) => break,
         }
     }
+    if let Ok(mut w) = log.lock() {
+        w.flush_stats();
+    }
     finish(ExitInfo {
         code: status.code(),
         signal: status.signal().map(proc::ych_signal::name),
