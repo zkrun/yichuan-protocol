@@ -261,9 +261,9 @@ Your machine must be in my tailnet.
       <h3>Have this ready</h3>
       <ul>
         <li>A host with Windows 10/11 (x86_64) or Linux with systemd, where you have administrator rights or can use <code>sudo</code></li>
-        <li>A Windows host needs an HTTPS tunnel first: <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">how to set it up</a> (in Chinese)</li>
-        <li>The agent’s machine must be able to connect to a Linux host; easiest when both are on your tailnet</li>
+        <li>The agent’s machine must be able to connect to the host; easiest when both are on your tailnet</li>
         <li>For a Linux host over the internet, open port 7022 and end with <code>up --addr PUBLIC_ADDRESS</code>. No open port? <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Use a tunnel</a></li>
+        <li>A Windows host without Tailscale also <a href="https://github.com/zkrun/yichuan-protocol#windows-host">needs a tunnel</a></li>
       </ul>
       <p>Windows hosts run jobs and edit files but take no interactive input yet.</p>
     </div>

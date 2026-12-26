@@ -186,7 +186,7 @@ Sandboxes that can only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md)
 ### Windows host
 
 Windows 10/11 (x86_64). There is no `ych up` on Windows; it takes four steps. The AI on the
-host can do steps 1, 2 and 4.
+host can do the first three.
 
 1. Install `ych` with the PowerShell commands above for an agent's machine that runs Windows.
 2. Install the service, from the account that the agent's commands shall use. Windows asks
@@ -202,11 +202,27 @@ host can do steps 1, 2 and 4.
 
    `0` means that it is installed. After any other number, run the script directly in an
    administrator PowerShell to see the reason.
-3. Set up an HTTPS tunnel from a public address to `http://127.0.0.1:7023`: see the
-   cloudflared section of [deploy/windows.md](deploy/windows.md) (Chinese). It needs your
-   own domain and a Cloudflare account.
-4. Run this and send the letter it prints to the agent that will connect:
-   `& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`
+3. Connect the network and print the letter. Easiest is to have both machines on your
+   tailnet; that needs no domain. Run these commands once. They make `ych` listen on the
+   Tailscale address of this computer, open port 7022 in the firewall for Tailscale only
+   (Windows asks for confirmation again), restart the service and print the letter:
+
+   ```powershell
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
+   Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
+   Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
+   & $ych daemonctl status
+   & $ych pair
+   ```
+
+   `status` should show `"ready":true`. For one more agent, run only the last line.
+4. Send the letter to the agent that will connect.
+
+**Without Tailscale:** use an HTTPS tunnel in step 3; it needs your own domain and a
+Cloudflare account. Follow the cloudflared section of [deploy/windows.md](deploy/windows.md)
+(Chinese) to forward a public address to `http://127.0.0.1:7023`, then run
+`& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`.
 
 Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and
 other limits, see [deploy/windows.md](deploy/windows.md).

@@ -12,7 +12,7 @@ Windows 10 / 11（Server 2016+）。`ychd` 以主机所有者自己的账号运�
 （`{"sid","state_dir","mode"}`，受私有 DACL 保护；`mode` 是 `task` 或 `service`）。
 
 **用编译好的文件安装**：四步做法见 [README 的“Windows 主机”](../README.zh-CN.md#windows-主机)，
-主机上的 AI 可以代做大部分。下面的命令用的是自己编译的 `ych.exe`。
+主机上的 AI 可以代做大部分；其中有走 Tailscale 的配置，不需要域名和隧道。下面的命令用的是自己编译的 `ych.exe`。
 
 ## 目录布局
 

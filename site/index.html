@@ -261,9 +261,9 @@ Your machine must be in my tailnet.
       <h3>先准备好</h3>
       <ul>
         <li>主机是 Windows 10/11（x86_64），或带 systemd 的 Linux，你有管理员权限或能用 <code>sudo</code></li>
-        <li>Windows 主机要先有一个 HTTPS 隧道，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">设置方法</a></li>
-        <li>Linux 主机要让 agent 的机器连得到，两边都在你的 Tailscale 网络里最省事</li>
+        <li>agent 的机器要能连到主机，两边都在你的 Tailscale 网络里最省事</li>
         <li>Linux 主机走公网就放行 7022 端口，末尾换成 <code>up --addr 公网地址</code>；开不了端口，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">走隧道</a></li>
+        <li>Windows 主机用不了 Tailscale 时，也<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#windows-主机">走隧道</a></li>
       </ul>
       <p>Windows 主机能跑作业、改文件，暂不支持交互输入。</p>
     </div>
