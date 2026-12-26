@@ -5,6 +5,7 @@
 //! 255 = ych itself failed (transport, auth, bad request) or job lost.
 
 mod enroll;
+mod help;
 mod interact;
 mod out;
 
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use tokio::time::Instant;
 use ych_client::{CallError, Client, ClientConfig};
 use ych_proto::fs::{Edit, FsEditArgs, FsEditResult, FsListArgs, FsListResult, FsReadArgs, FsReadResult};
@@ -179,19 +180,19 @@ enum Cmd {
     Fp { cert: PathBuf },
     /// Run the daemon (host side): ych daemon DAEMON_TOML or --daemon-config PATH
     Daemon(DaemonArgs),
-    /// Lock the host (host-local; default: $HOME/.config/ych/daemon.toml)
+    /// Refuse commands from clients until `ych unlock`; running jobs go on
     Lockdown {
         /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
         #[arg(long, value_name = "PATH")]
         daemon_config: Option<PathBuf>,
     },
-    /// Lock the host and KILL every running job (host-local; default: $HOME/.config/ych/daemon.toml)
+    /// Lock the host and KILL every running job
     Panic {
         /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
         #[arg(long, value_name = "PATH")]
         daemon_config: Option<PathBuf>,
     },
-    /// Remove a lockdown (host-local; default: $HOME/.config/ych/daemon.toml)
+    /// Remove a lockdown
     Unlock {
         /// Daemon config (host-local; default: $HOME/.config/ych/daemon.toml)
         #[arg(long, value_name = "PATH")]
@@ -486,7 +487,8 @@ fn main() -> ExitCode {
     if let Some(code) = try_daemonctl() {
         return code;
     }
-    let cli = Cli::parse();
+    let matches = help::grouped(Cli::command()).get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Cmd::Daemon(args) = &cli.cmd {
         if args.daemon_toml.is_some() && args.daemon_config.is_some() {
             eprintln!("ych daemon: pass either DAEMON_TOML or --daemon-config PATH, not both");
