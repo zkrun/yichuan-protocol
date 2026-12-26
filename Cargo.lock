@@ -2091,7 +2091,11 @@ name = "ych-cli"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "bytes",
  "clap",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "rustls",
  "serde",
  "serde_json",

@@ -27,7 +27,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "daemon",
         ],
     ),
-    ("Other", &["guide", "schema", "call", "keygen", "fp"]),
+    ("Other", &["mcp", "guide", "schema", "call", "keygen", "fp"]),
 ];
 
 const TEMPLATE: &str = "\

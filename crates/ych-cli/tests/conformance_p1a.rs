@@ -195,8 +195,15 @@ fn budget_and_daemon_restart() -> R {
     let mut h = Harness::start(8)?; // 8 s budget − 5 s reserve ≈ 3 s per call
     let started = Instant::now();
     let out = h.ych_with(&h.config(), &["sh", "t"], Some("sleep 6; echo done; exit 7\n"))?;
-    assert_eq!(code(&out), 75, "{}", String::from_utf8_lossy(&out.stdout));
-    assert!(started.elapsed() < Duration::from_secs(8));
+    let took = started.elapsed();
+    assert_eq!(
+        code(&out),
+        75,
+        "after {took:?}\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(took < Duration::from_secs(8), "{took:?}");
 
     h.stop_daemon();
     h.start_daemon()?;
