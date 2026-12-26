@@ -2117,7 +2117,7 @@ dependencies = [
 
 [[package]]
 name = "ych-auth"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -2128,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "ych-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "ych-client"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -2171,7 +2171,7 @@ dependencies = [
 
 [[package]]
 name = "ych-platform"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "nix",
@@ -2184,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "ych-proto"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "ych-relay"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2212,7 +2212,7 @@ dependencies = [
 
 [[package]]
 name = "ych-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2236,7 +2236,7 @@ dependencies = [
 
 [[package]]
 name = "ych-text"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "encoding_rs",
  "hmac",

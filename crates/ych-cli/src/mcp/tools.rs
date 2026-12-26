@@ -379,17 +379,14 @@ fn parse_args<T: for<'de> Deserialize<'de>>(arguments: Value) -> Result<T, Strin
 fn connect(config_path: &Path, host: &str, wait_secs: Option<f64>) -> Result<Client, String> {
     let cfg = ClientConfig::load(config_path).map_err(|e| format!("load config: {e:#}"))?;
     let budget = match wait_secs {
-        Some(secs) => {
-            if !secs.is_finite() || secs < 0.0 {
-                return Err("wait_secs must be a non-negative finite number".into());
-            }
-            // Keep per-tool-call waits bounded to avoid hanging MCP clients.
-            let capped = secs.min((MAX_WAIT_MS as f64 / 1000.0) * 2.0);
-            Duration::from_secs_f64(capped) + Duration::from_secs(5)
-        }
+        Some(_) => wait_limit(wait_secs)? + Duration::from_secs(5),
         None => cfg.budget(),
     };
-    Client::new(&cfg, host, Instant::now() + budget).map_err(|e| format!("{e:#}"))
+    connect_within(&cfg, host, budget)
+}
+
+fn connect_within(cfg: &ClientConfig, host: &str, budget: Duration) -> Result<Client, String> {
+    Client::new(cfg, host, Instant::now() + budget).map_err(|e| format!("{e:#}"))
 }
 
 fn fmt_call_error(err: CallError) -> String {
@@ -411,6 +408,11 @@ const UNKNOWN_RESULT: &str = "The result is unknown: it may have taken effect. R
 /// which common MCP clients give up on a request.
 const DEFAULT_WAIT_SECS: f64 = 45.0;
 
+/// Least time for `ych_exec` to connect, open the session and start the job,
+/// however short `wait_secs` is. Giving up earlier leaves a started job behind
+/// an "unknown result".
+const EXEC_START: Duration = Duration::from_secs(15);
+
 fn resolve_key(supplied: Option<String>) -> String {
     supplied.filter(|k| !k.is_empty()).unwrap_or_else(Client::new_idempotency_key)
 }
@@ -426,19 +428,15 @@ fn fmt_keyed_error(key: &str, err: CallError) -> String {
     }
 }
 
-/// `wait_ms` written into a keyed exec body. It depends only on `wait_secs`,
-/// never on the remaining budget, so a retry sends the same bytes.
-fn stable_wait_ms(wait_secs: Option<f64>) -> Result<u64, String> {
-    match wait_secs {
-        Some(secs) => {
-            if !secs.is_finite() || secs < 0.0 {
-                return Err("wait_secs must be a non-negative finite number".into());
-            }
-            let capped = secs.min(ych_proto::MAX_WAIT_MS as f64 / 1000.0);
-            Ok((capped * 1000.0) as u64)
-        }
-        None => Ok((DEFAULT_WAIT_SECS * 1000.0) as u64),
+/// How long one call waits for its job. It depends only on `wait_secs`, never
+/// on the remaining budget, so a retried exec sends the same bytes.
+fn wait_limit(wait_secs: Option<f64>) -> Result<Duration, String> {
+    let secs = wait_secs.unwrap_or(DEFAULT_WAIT_SECS);
+    if !secs.is_finite() || secs < 0.0 {
+        return Err("wait_secs must be a non-negative finite number".into());
     }
+    // Keep per-tool-call waits bounded to avoid hanging MCP clients.
+    Ok(Duration::from_secs_f64(secs.min((MAX_WAIT_MS as f64 / 1000.0) * 2.0)))
 }
 
 fn fence(label: &str, body: &str) -> String {
@@ -528,7 +526,9 @@ async fn run_exec_inner(config_path: &Path, input: ExecInput, key: &str) -> Resu
         None => None,
     };
 
-    let client = connect(config_path, &input.host, input.wait_secs.or(Some(DEFAULT_WAIT_SECS)))?;
+    let wait = wait_limit(input.wait_secs)?;
+    let cfg = ClientConfig::load(config_path).map_err(|e| format!("load config: {e:#}"))?;
+    let mut client = connect_within(&cfg, &input.host, wait.max(EXEC_START) + Duration::from_secs(5))?;
     let args = ExecArgs {
         session: input.session,
         argv: input.argv,
@@ -539,8 +539,7 @@ async fn run_exec_inner(config_path: &Path, input: ExecInput, key: &str) -> Resu
         view: input.view_budget.map(|b| View { budget: Some(b), mode: None }),
         ..ExecArgs::default()
     };
-    let wait_ms = stable_wait_ms(input.wait_secs)?;
-    let result = client.exec_with_stable_wait(args, Some(key.to_owned()), wait_ms).await;
+    let result = client.exec_with_stable_wait(args, Some(key.to_owned()), wait).await;
     let r = result.map_err(|e| fmt_keyed_error(key, e))?;
     Ok(format_job_result_with_key(&input.host, &r, Some(key)))
 }
@@ -736,7 +735,9 @@ mod tests {
         let msg = fmt_keyed_error("01ARZ3NDEKTSV4RRFFQ69G5FAV", CallError::Transport(anyhow::anyhow!("reset")));
         assert!(msg.contains("idempotency_key: 01ARZ3NDEKTSV4RRFFQ69G5FAV"), "{msg}");
         assert!(msg.contains("do not rerun with a new key"), "{msg}");
-        assert_eq!(stable_wait_ms(None), Ok(45_000));
+        assert_eq!(wait_limit(None), Ok(Duration::from_secs(45)));
+        assert_eq!(wait_limit(Some(0.0)), Ok(Duration::ZERO));
+        assert!(wait_limit(Some(-1.0)).is_err());
     }
 
     #[test]

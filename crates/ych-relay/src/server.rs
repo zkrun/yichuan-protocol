@@ -379,10 +379,11 @@ async fn pair_and_serve(
     // Liveness is based on receive time so a peer that stops reading cannot stall us on send.
     let deadline = tokio::time::sleep(wait_timeout);
     tokio::pin!(deadline);
+    // Before the ticker starts, so that its third tick is never just short of the limit.
+    let mut last_frame = std::time::Instant::now();
     let mut ping = tokio::time::interval(state.ping_interval);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ping.tick().await; // skip immediate tick
-    let mut last_frame = std::time::Instant::now();
     let liveness_limit = state.ping_interval.saturating_mul(3);
 
     let paired = loop {
