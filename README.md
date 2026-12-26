@@ -83,7 +83,8 @@ host.
 ## Connect a host
 
 Run one command on the host and send the letter it prints to your agent. The host
-must be Linux with systemd, and you need `sudo` there.
+must be Linux with systemd, and you need `sudo` there: run the command in a terminal,
+where sudo can ask for your password.
 
 1. **On the host,** logged in as the account the agent's commands shall use:
 
@@ -92,7 +93,7 @@ must be Linux with systemd, and you need `sudo` there.
    ```
 
    It downloads the latest release, checks it against its checksum, puts `ych` in
-   `~/.local/bin` and installs the service (sudo may ask for your password).
+   `~/.local/bin` and installs the service.
    **The agent's machine must be able to connect to the host.** Change the `up` at
    the end to fit your case:
 
@@ -111,8 +112,10 @@ must be Linux with systemd, and you need `sudo` there.
 Afterwards:
 
 - **It works from every directory.** The host entry and the private key are in
-  `~/.config/ych/client/`. If a sandbox keeps only its working directory, have the
-  agent use `ych join --here`: that saves to `.ych/` there. Keep it out of git.
+  `~/.config/ych/client/`. Which config `ych` uses: `--config`, else `YCH_CONFIG`, else
+  `./.ych/config.toml` if it exists, else `~/.config/ych/client/config.toml`. If a
+  sandbox keeps only its working directory, have the agent use `ych join --here`: that
+  saves to `.ych/` there. Keep it out of git.
 - **One more agent:** `ych pair` on the host prints a new letter.
 - **Who can use this host:** `ych clients` lists them, `ych revoke NAME` removes one
   at once. If your agent says that the code was already used and you gave it to

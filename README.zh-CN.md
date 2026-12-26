@@ -73,7 +73,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 ## 接上一台主机
 
 主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要是带 systemd 的 Linux，你能用
-`sudo`。
+`sudo`；请在终端里运行，sudo 可能要问你密码。
 
 1. **在主机上**，用将来执行命令的那个账号登录，运行：
 
@@ -81,7 +81,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
-   它下载最新版并核对校验值，把 `ych` 放进 `~/.local/bin`，再装好服务（sudo 可能会问你密码）。
+   它下载最新版并核对校验值，把 `ych` 放进 `~/.local/bin`，再装好服务。
    **agent 的机器要能连到主机**，按你的情况换掉末尾的 `up`：
 
    | 你的情况 | 末尾写 |
@@ -97,7 +97,9 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 接好之后：
 
-- **换个目录也能用。** 主机信息和私钥存在 `~/.config/ych/client/`。沙箱只保留工作目录的话，让
+- **换个目录也能用。** 主机信息和私钥存在 `~/.config/ych/client/`。`ych` 用哪份配置：先看
+  `--config`，再看 `YCH_CONFIG`，再看当前目录的 `./.ych/config.toml`（存在才用），最后是
+  `~/.config/ych/client/config.toml`。沙箱只保留工作目录的话，让
   agent 用 `ych join --here` 存进当前目录的 `.ych/`，并且不要把它提交到 git。
 - **再接一个 agent：** 在主机上运行 `ych pair`，会打印一封新的信。
 - **谁能用这台主机：** `ych clients` 列出来，`ych revoke 名字` 撤销，立刻生效。agent 说配对码已被

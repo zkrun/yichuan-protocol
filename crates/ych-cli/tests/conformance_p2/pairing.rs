@@ -131,7 +131,15 @@ fn pair_prints_a_letter_for_the_agent() -> R {
     let out = h.ych_local(&["pair", "--addr", "127.0.0.1"])?;
     assert!(out.status.success(), "{}", text(&out));
     let letter = String::from_utf8(out.stdout)?;
-    for want in ["\"t\"", "deploy/install.sh | sh", "ych x t -- ", "`ych guide`", "same network as 127.0.0.1"] {
+    for want in [
+        "\"t\"",
+        "deploy/install.sh | sh",
+        "On Windows",
+        "#connect-a-host",
+        "ych x t -- ",
+        "`ych guide`",
+        "same network as 127.0.0.1",
+    ] {
         assert!(letter.contains(want), "{want:?} missing in: {letter}");
     }
     let line = letter.lines().find_map(|l| l.trim().strip_prefix("ych join ")).ok_or("no ych join line")?;
