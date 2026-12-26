@@ -85,9 +85,30 @@ host.
 
 ## Connect a host
 
-Run one command on the host and send the letter it prints to your agent. The host
-must be Linux with systemd, and you need `sudo` there: run the command in a terminal,
-where sudo can ask for your password.
+The host is the computer that your agent will work on. The AI there can do this for you: send it the message on the
+[project page](https://yichuan-protocol.pages.dev/en/#start), then pass the letter it gives
+you to the agent that will connect. By hand, the steps are the same.
+
+**If you are the AI doing the setup:** before you start, ask the user one question: "Where does
+the agent that will connect run?" Choose the route from the answer, say which one it is and
+what the user has to do, and begin once they agree.
+
+| Answer | Route |
+|---|---|
+| Their own computer or server, where software can be installed | Tailscale on both machines, signed in to the same account. Check this computer with `tailscale status`; if it is not ready, help the user set it up |
+| A web AI or a cloud sandbox without Tailscale | HTTPS tunnel. Say first that it needs their own domain and a Cloudflare account, and that the sandbox must be allowed to reach that domain |
+| Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
+
+- An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.
+- For Windows follow [Windows host](#windows-host), for Linux with systemd the steps below;
+  macOS is not tested.
+- Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
+  have no terminal for it, give the command to the user to run.
+- The code in the letter grants all rights of this account: hand the letter to the user
+  unchanged, do not use the code yourself and do not send it anywhere else.
+
+On a Linux host, run one command and send the letter it prints to your agent. The host
+needs systemd, and you need `sudo` there.
 
 1. **On the host,** logged in as the account the agent's commands shall use:
 
@@ -171,8 +192,53 @@ both. It sends its own executable; if the client is not Linux, or the CPU differ
 download the file for the host from
 [Releases](https://github.com/zkrun/yichuan-protocol/releases) and add `--binary FILE`.
 
-Windows hosts: [deploy/windows.md](deploy/windows.md) (Chinese). Sandboxes that can
-only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+Sandboxes that can only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+
+### Windows host
+
+Windows 10/11 (x86_64). There is no `ych up` on Windows; it takes four steps. The AI on the
+host can do the first three.
+
+1. Install `ych` with the PowerShell commands above for an agent's machine that runs Windows.
+2. Install the service, from the account that the agent's commands shall use. Windows asks
+   for administrator rights; confirm that yourself. No Windows password is needed:
+
+   ```powershell
+   $s = "$env:TEMP\ych-install.ps1"
+   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
+   $p.ExitCode
+   ```
+
+   `0` means that it is installed. After any other number, run the script directly in an
+   administrator PowerShell to see the reason.
+3. Connect the network and print the letter. Easiest is to have both machines on your
+   tailnet; that needs no domain. Run these commands once. They keep Tailscale connected
+   when nobody is signed in to Windows, make `ych` listen on the Tailscale address of this
+   computer, open port 7022 in the firewall for Tailscale only (Windows asks for
+   confirmation again), restart the service and print the letter:
+
+   ```powershell
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   tailscale set --unattended=true
+   $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
+   Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
+   Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
+   & $ych daemonctl status
+   & $ych pair
+   ```
+
+   `status` should show `"ready":true`. For one more agent, run only the last line.
+4. Send the letter to the agent that will connect.
+
+**Without Tailscale:** use an HTTPS tunnel in step 3; it needs your own domain and a
+Cloudflare account. Follow the cloudflared section of [deploy/windows.md](deploy/windows.md)
+(Chinese) to forward a public address to `http://127.0.0.1:7023`, then run
+`& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`.
+
+Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and
+other limits, see [deploy/windows.md](deploy/windows.md).
 
 ## Try it locally
 

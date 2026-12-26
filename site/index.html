@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-7.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-8.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -40,7 +40,7 @@
     <div class="intro">
       <p>驿传是给 AI agent 用的远程执行协议。任务留在主机上跑，工具调用超时、网络断开都不影响，agent 凭作业号回来接着等。</p>
       <p class="actions">
-        <a class="button" href="#start">交给 agent 来装</a>
+        <a class="button" href="#start">交给 AI 来装</a>
         <a class="quiet" href="#ssh">和 SSH 有什么不同</a>
       </p>
     </div>
@@ -227,11 +227,22 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <div class="on-line last-leg">
-  <h2>交给 agent 来装</h2>
-  <p class="lead">在主机上运行一条命令，它会装好服务，打印一封信。把信原样发给 agent，剩下的它自己来。不用给它 SSH 密钥。</p>
+  <h2>交给 AI 来装</h2>
+  <p class="lead">主机是要让 agent 来操作的那台电脑，Windows 和 Linux 都行。不用给 SSH 密钥。</p>
+  <ol class="steps">
+    <li>把下面这段话发给主机上的 AI。它先问你 agent 在哪里运行，再选连接方式。</li>
+    <li>它带你连好网络，装好服务，给你一封信。</li>
+    <li>10 分钟内把信原样发给 agent。它在主机上跑通一条命令，就接上了。</li>
+  </ol>
   <div class="byhand">
-    <h3>在主机上</h3>
-<pre tabindex="0" aria-label="在主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
+    <h3>发给主机上的 AI</h3>
+<pre class="ask-ai" tabindex="0" aria-label="发给主机上的 AI 的话"><code><span class="cmd">请把这台电脑装成驿传主机，让我的另一个 agent 能连进来执行命令。
+步骤在这里，Linux 和 Windows 都有：https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
+看“接上一台主机”一节。动手前先问我那个 agent 在哪里运行，替我选好连接方式，再一步步带我做。
+需要密码或管理员权限时告诉我，由我来确认。
+最后把 ych 打印的信原样给我，不要自己用里面的配对码。</span></code></pre>
+    <p class="tip">主机上没有 AI？Linux 上自己运行这条命令，效果一样；Windows 见<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#windows-主机">安装步骤</a>。</p>
+<pre tabindex="0" aria-label="在 Linux 主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>
   </div>
@@ -249,16 +260,15 @@ Your machine must be in my tailnet.
    ych x demo -- uname -a
 4. Run `ych guide` and follow those rules.
 5. Add to your instructions file (such as AGENTS.md): run commands on demo with ych; rules: ych guide</code></pre>
-      <p class="tip">主机打印的信大致是这样，主机名和配对码是你自己的。配对码 10 分钟内有效，只能用一次。</p>
+      <p class="tip">主机打印的信大致是这样，主机名和配对码是你自己的。配对码 10 分钟内有效，只能用一次；过期了，让主机上的 AI 再打印一封。</p>
     </div>
     <div class="ready">
       <h3>先准备好</h3>
       <ul>
-        <li>一台带 systemd 的 Linux 主机，你能登录，也能用 <code>sudo</code></li>
-        <li>agent 的机器要能连到主机，两边都在你的 Tailscale 网络里最省事</li>
-        <li>走公网就放行 7022 端口，末尾换成 <code>up --addr 公网地址</code>；开不了端口，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">走隧道</a></li>
+        <li>主机是 Windows 10/11（x86_64），或带 systemd 的 Linux，你有管理员权限或能用 <code>sudo</code></li>
+        <li>agent 的机器能装 Tailscale 最省事，两边登录同一个账号就行；装不了就走 HTTPS 隧道，目前要有自己的域名</li>
       </ul>
-      <p>Windows 主机能跑作业、改文件，暂不支持交互输入，<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">安装方法另有说明</a>。</p>
+      <p>Windows 主机能跑作业、改文件，暂不支持交互输入。其他连接方式见 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#接上一台主机">README</a>。</p>
     </div>
   </div>
   <div class="limits">

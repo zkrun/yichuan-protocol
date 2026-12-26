@@ -74,8 +74,24 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 接上一台主机
 
-主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要是带 systemd 的 Linux，你能用
-`sudo`；请在终端里运行，sudo 可能要问你密码。
+主机是要让 agent 来操作的那台电脑。主机上的 AI 可以替你做：把[介绍页上的那段话](https://yichuan-protocol.pages.dev/#start)发给它，
+再把它给你的信转给要连进来的 agent。自己动手也是这几步。
+
+**给执行安装的 AI：** 动手前先问使用者一个问题：“要连进来的 agent 在哪里运行？”按回答选路线，
+告诉使用者选了哪条、需要他做什么，等他同意再开始。
+
+| 回答 | 路线 |
+|---|---|
+| 自己的电脑或服务器，能装软件 | Tailscale：两边都装好，登录同一个账号。用 `tailscale status` 检查这台电脑，没装好就带使用者装 |
+| 网页版 AI 或云端沙箱，装不了 Tailscale | HTTPS 隧道：先说明要有自己的域名和 Cloudflare 账号，沙箱也要允许访问这个域名 |
+| 不清楚 | 请使用者把这句话发给那个 agent，再把回答拿回来：“你运行命令的机器能装 Tailscale 吗？能访问任意 HTTPS 网址吗？文件会保留到下次对话吗？” |
+
+- 不能运行命令，或访问不了外部网址的 agent，两条路都接不上，直接告诉使用者。
+- Windows 按 [Windows 主机](#windows-主机)做，带 systemd 的 Linux 按下面做，macOS 没有测试过。
+- 用平时的账号运行，不要在前面加 `sudo`。`sudo` 要密码而你没有终端可输时，把命令交给使用者运行。
+- 信里的配对码等于这个账号的全部权限：原样交给使用者，不要自己用，也不要发到别处。
+
+Linux 主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要有 systemd，你能用 `sudo`。
 
 1. **在主机上**，用将来执行命令的那个账号登录，运行：
 
@@ -149,8 +165,48 @@ cargo install --locked --path crates/ych-cli
 一条 `ych enroll demo --via-ssh me@server` 就够了。它把本机的 `ych` 传过去；本机不是 Linux，或者
 两边 CPU 架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机对应的文件，加上 `--binary 文件`。
 
-Windows 主机见 [deploy/windows.md](deploy/windows.md)；只能访问 HTTPS 的沙箱见
-[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+只能访问 HTTPS 的沙箱见 [deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+
+### Windows 主机
+
+Windows 10/11（x86_64）。Windows 上没有 `ych up`，分四步；前三步可以交给主机上的 AI。
+
+1. 在 PowerShell 里运行上面“agent 的机器是 Windows”那段命令，装好 `ych`。
+2. 装服务。用将来执行命令的那个账号运行；会弹出管理员确认窗口，由你点“是”，不用输入
+   Windows 密码：
+
+   ```powershell
+   $s = "$env:TEMP\ych-install.ps1"
+   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
+   $p.ExitCode
+   ```
+
+   输出 `0` 表示装好了。其他数字表示失败：打开管理员 PowerShell，直接运行这个脚本，就能看到原因。
+3. 接上网络，打印信。两边都在你的 Tailscale 网络里最省事，不用域名。下面的命令只运行一次：
+   让 Tailscale 在没人登录 Windows 时也连着，让 `ych` 监听这台电脑的 Tailscale 地址，在防火墙里
+   只对 Tailscale 放行 7022 端口（会再弹一次确认窗口），然后重启服务，打印信：
+
+   ```powershell
+   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
+   tailscale set --unattended=true
+   $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
+   Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
+   Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
+   & $ych daemonctl status
+   & $ych pair
+   ```
+
+   `status` 应显示 `"ready":true`。以后再接一个 agent，只运行最后一行。
+4. 把信发给要连进来的 agent。
+
+**用不了 Tailscale：** 第 3 步换成 HTTPS 隧道，需要你自己的域名和 Cloudflare 账号。按
+[deploy/windows.md](deploy/windows.md) 的 cloudflared 一节把公网地址转到 `http://127.0.0.1:7023`，再运行
+`& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://你的隧道地址`。
+
+作业用不了 Windows 里保存的登录凭据，例如 Git Credential Manager；原因和其他限制见
+[deploy/windows.md](deploy/windows.md)。
 
 ## 在本机试一遍
 

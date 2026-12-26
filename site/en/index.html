@@ -40,7 +40,7 @@
     <div class="intro">
       <p>Yichuan is a remote execution protocol for AI agents. Jobs run on the host and outlast tool-call timeouts and dropped connections; the agent comes back for them by job id. It is named after China’s old relay post, where riders changed horses and the letter kept moving.</p>
       <p class="actions">
-        <a class="button" href="#start">Get started</a>
+        <a class="button" href="#start">Let your AI set it up</a>
         <a class="quiet" href="#ssh">How is it different from SSH?</a>
       </p>
     </div>
@@ -227,11 +227,22 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 <section id="start" class="field finish">
 <div class="wrap">
   <div class="on-line last-leg">
-  <h2>Let your agent set it up</h2>
-  <p class="lead">Run one command on the host. It installs the service and prints a letter. Send the letter to your agent, and it does the rest. No SSH key needed.</p>
+  <h2>Let your AI set it up</h2>
+  <p class="lead">The host is the computer that your agent will work on, Windows or Linux. No SSH key needed.</p>
+  <ol class="steps">
+    <li>Send the message below to the AI on the host. It asks where your agent runs and picks the way to connect.</li>
+    <li>It helps you set up the network, installs the service and gives you a letter.</li>
+    <li>Within 10 minutes, send the letter unchanged to your agent. Once it has run a command on the host, you are connected.</li>
+  </ol>
   <div class="byhand">
-    <h3>On the host</h3>
-<pre tabindex="0" aria-label="Commands to run on the host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
+    <h3>Send this to the AI on the host</h3>
+<pre class="ask-ai" tabindex="0" aria-label="Message for the AI on the host"><code><span class="cmd">Please set up this computer as a Yichuan host, so that another agent of mine can connect and run commands on it.
+The steps for Linux and Windows are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
+Before you start, ask me where that agent runs, choose the way to connect for me, and guide me step by step.
+Tell me when you need a password or administrator rights; I will confirm that myself.
+At the end, give me the letter that ych prints, word for word. Do not use the code in it yourself.</span></code></pre>
+    <p class="tip">No AI on the host? On Linux, run this yourself; the result is the same. For Windows, see <a href="https://github.com/zkrun/yichuan-protocol#windows-host">the steps</a>.</p>
+<pre tabindex="0" aria-label="Commands to run on a Linux host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>
   </div>
@@ -249,16 +260,15 @@ Your machine must be in my tailnet.
    ych x demo -- uname -a
 4. Run `ych guide` and follow those rules.
 5. Add to your instructions file (such as AGENTS.md): run commands on demo with ych; rules: ych guide</code></pre>
-      <p class="tip">An example. Yours has the name of your host and a code that works once, for 10 minutes.</p>
+      <p class="tip">An example. Yours has the name of your host and a code that works once, for 10 minutes. If it has expired, have the AI on the host print a new letter.</p>
     </div>
     <div class="ready">
       <h3>Have this ready</h3>
       <ul>
-        <li>A Linux host with systemd where you can log in and use <code>sudo</code></li>
-        <li>The agent’s machine must be able to connect to the host; easiest when both are on your tailnet</li>
-        <li>Over the internet, open port 7022 and end with <code>up --addr PUBLIC_ADDRESS</code>. No open port? <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Use a tunnel</a></li>
+        <li>A host with Windows 10/11 (x86_64) or Linux with systemd, where you have administrator rights or can use <code>sudo</code></li>
+        <li>Easiest is Tailscale on the agent’s machine too, signed in to the same account. Where that is not possible, an HTTPS tunnel works; for now it needs your own domain</li>
       </ul>
-      <p>Windows hosts run jobs and edit files but take no interactive input yet. They have <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/windows.md">their own guide</a> (in Chinese).</p>
+      <p>Windows hosts run jobs and edit files but take no interactive input yet. Other ways to connect are in the <a href="https://github.com/zkrun/yichuan-protocol#connect-a-host">README</a>.</p>
     </div>
   </div>
   <div class="limits">
