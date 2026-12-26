@@ -325,3 +325,67 @@ fn bounded_view_rotated_head_tail_and_line_numbers() -> io::Result<()> {
     assert_eq!(regions.stats.lines, 20);
     std::fs::remove_dir_all(&dir)
 }
+
+#[test]
+fn cumulative_stats_match_full_scan_and_fallback_compat() -> io::Result<()> {
+    let dir = temp_dir("cumulative-stats")?;
+    let limits = RotationLimits { head_bytes: 20, segment_bytes: 40 };
+    let mut w = Writer::create_with_limits(&dir, limits)?;
+    for i in 0..15 {
+        let line = format!("row-{i:02}-payload\n");
+        w.append(if i % 3 == 0 { STDERR } else { STDOUT }, line.as_bytes())?;
+    }
+    w.flush_stats();
+    assert!(dir.join(STATS_FILE).is_file(), "flush_stats must persist stats.json");
+
+    // 1. Exact cached fast-path stats.
+    let cached = stats(&dir);
+
+    // 2. Append more bytes without flushing stats.json (delta catch-up path).
+    w.append(STDOUT, b"tail-out\n")?;
+    w.append(STDERR, b"tail-err")?;
+    let delta_stats = stats(&dir);
+    assert_eq!(delta_stats.total, cached.total + 17);
+    assert_eq!(delta_stats.stdout, cached.stdout + 9);
+    assert_eq!(delta_stats.stderr, cached.stderr + 8);
+    assert_eq!(delta_stats.lines, cached.lines + 1);
+    drop(w);
+
+    // After Drop, stats.json is flushed and matches delta_stats.
+    let after_drop = stats(&dir);
+    assert_eq!(after_drop, delta_stats);
+
+    // 3. Legacy / backward-compatibility fallback when stats.json is absent.
+    std::fs::remove_file(dir.join(STATS_FILE))?;
+    let full_scan = stats(&dir);
+    assert_eq!(after_drop, full_scan, "cached stats must match full scan exactly");
+
+    // 4. Corrupt stats.json safely falls back to full scan.
+    std::fs::write(dir.join(STATS_FILE), b"{not valid json")?;
+    assert_eq!(stats(&dir), full_scan);
+
+    // 5. Stale active_id or oversized active_len safely falls back to full scan.
+    let stale = LogStats {
+        active_id: 999,
+        active_len: 1,
+        active_idx_len: RECORD as u64,
+        active_stdout: 1,
+        active_stderr: 0,
+        active_newlines: 0,
+    };
+    write_stats_atomic(&dir, &stale)?;
+    assert_eq!(stats(&dir), full_scan);
+
+    let oversized = LogStats {
+        active_id: LogMeta::load(&dir).active.id,
+        active_len: u64::MAX,
+        active_idx_len: RECORD as u64,
+        active_stdout: 0,
+        active_stderr: 0,
+        active_newlines: 0,
+    };
+    write_stats_atomic(&dir, &oversized)?;
+    assert_eq!(stats(&dir), full_scan);
+
+    std::fs::remove_dir_all(&dir)
+}
