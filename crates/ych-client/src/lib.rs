@@ -5,6 +5,7 @@
 //! budget (default 90 s) because sandbox calls are killed at ~120 s.
 
 pub mod pending;
+mod relay;
 pub mod transfer;
 
 use std::collections::BTreeMap;
@@ -58,9 +59,11 @@ pub struct ClientConfig {
     pub hosts: BTreeMap<String, HostEntry>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HostEntry {
+    /// Direct host URL (`https://...` or loopback `http://...`). Optional when `relay` is set.
+    #[serde(default)]
     pub url: String,
     /// Pinned server certificate fingerprint (key mode). Empty/absent selects bearer mode.
     #[serde(default)]
@@ -74,12 +77,50 @@ pub struct HostEntry {
     /// (written by `ych join`). Wins over `YCH_TOKEN`; bearer mode only.
     #[serde(default)]
     pub token_file: Option<PathBuf>,
+    /// Optional WSS pairing relay URL (`wss://...` or loopback `ws://...`, P6 design §2.7).
+    /// Always runs key-mode end-to-end Ed25519 mTLS inside the relay tunnel.
+    #[serde(default)]
+    pub relay: Option<String>,
+    /// Client role token for the relay (inline). Prefer `relay_token_file` or `YCH_RELAY_TOKEN`.
+    #[serde(default)]
+    pub relay_token: Option<String>,
+    /// File with the client role token for the relay, relative to config.toml.
+    #[serde(default)]
+    pub relay_token_file: Option<PathBuf>,
+    /// Optional room name verified against the relay token.
+    #[serde(default)]
+    pub relay_room: Option<String>,
 }
 
 impl HostEntry {
-    /// True when this host uses bearer authentication (no pinned `fp`).
+    /// True when this host uses bearer authentication (no pinned `fp` and no `relay`).
     pub fn is_bearer(&self) -> bool {
-        self.fp.is_empty()
+        self.fp.is_empty() && self.relay.is_none()
+    }
+
+    /// Resolve the client role token for a relay host from `relay_token_file`,
+    /// `relay_token`, or `YCH_RELAY_TOKEN`.
+    fn resolve_relay_token(&self, host: &str) -> Result<String> {
+        ensure!(
+            !(self.relay_token.is_some() && self.relay_token_file.is_some()),
+            "host {host:?}: specify either relay_token or relay_token_file, not both"
+        );
+        let raw = if let Some(path) = &self.relay_token_file {
+            std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?
+        } else if let Some(tok) = &self.relay_token {
+            tok.clone()
+        } else if let Ok(tok) = std::env::var("YCH_RELAY_TOKEN") {
+            tok
+        } else {
+            anyhow::bail!("host {host:?}: relay requires relay_token, relay_token_file, or YCH_RELAY_TOKEN");
+        };
+        let trimmed = raw.trim();
+        ensure!(!trimmed.is_empty(), "host {host:?}: relay token must not be empty");
+        ensure!(
+            !trimmed.bytes().any(|b| b.is_ascii_whitespace()),
+            "host {host:?}: relay token must not contain whitespace"
+        );
+        Ok(trimmed.to_owned())
     }
 }
 
@@ -93,9 +134,11 @@ impl ClientConfig {
                 *p = base.join(&*p);
             }
         }
-        for p in cfg.hosts.values_mut().filter_map(|h| h.token_file.as_mut()) {
-            if p.is_relative() {
-                *p = base.join(&*p);
+        for h in cfg.hosts.values_mut() {
+            for p in h.token_file.iter_mut().chain(h.relay_token_file.iter_mut()) {
+                if p.is_relative() {
+                    *p = base.join(&*p);
+                }
             }
         }
         Ok(cfg)
@@ -130,12 +173,14 @@ impl std::error::Error for CallError {}
 pub struct Client {
     http: reqwest::Client,
     base: String,
+    cache_url: String,
     host: String,
     expected_host: Option<String>,
     bearer_token: Option<String>,
     deadline: Instant,
     preconnect: Option<String>,
     preconnect_done: std::sync::atomic::AtomicBool,
+    relay_bridge: Option<relay::RelayBridge>,
 }
 
 impl std::fmt::Debug for Client {
@@ -249,11 +294,54 @@ impl Client {
         token: Option<String>,
     ) -> Result<Self> {
         let entry = cfg.hosts.get(host).ok_or_else(|| anyhow!("unknown host {host:?} (not in config)"))?;
-        // Every check below and every request use the parsed, normalised URL,
-        // so what is validated is what is sent. Don't echo the URL.
-        let parsed = parse_host_url(&entry.url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
-        let url = parsed.as_str();
-        let (builder, bearer_token) = if entry.is_bearer() {
+        let mut relay_bridge: Option<relay::RelayBridge> = None;
+        let (builder, bearer_token, base, cache_url) = if let Some(relay_url) = &entry.relay {
+            let parsed_relay = ych_relay::validate_relay_url(relay_url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
+            ensure!(!entry.fp.is_empty(), "host {host:?}: relay requires pinned server fingerprint (fp)");
+            ensure!(
+                !cfg.cert.as_os_str().is_empty() && !cfg.key.as_os_str().is_empty(),
+                "host {host:?}: relay key mode requires cert and key in config"
+            );
+            let relay_tok = entry.resolve_relay_token(host)?;
+            let identity = ych_auth::Identity::load(&cfg.cert, &cfg.key)?;
+            let tls = ych_auth::client_config(&identity, &entry.fp)?;
+            let budget = deadline.saturating_duration_since(Instant::now()).saturating_sub(RESERVE);
+            let dial_cfg = {
+                let mut dial =
+                    ych_relay::RelayDialConfig::new(parsed_relay.as_str(), relay_tok, ych_relay::RelayRole::Client)
+                        .with_room(entry.relay_room.clone());
+                // Ready wait is capped by the call budget; leave a little for TLS.
+                let tls_slop = Duration::from_secs(2).min(budget / 4);
+                dial.ready_timeout = dial.ready_timeout.min(budget.saturating_sub(tls_slop));
+                dial.proxy = entry
+                    .proxy
+                    .clone()
+                    .filter(|p| !p.trim().is_empty())
+                    .or_else(|| ych_relay::ambient_proxy(relay_url));
+                dial
+            };
+            // reqwest connect covers local accept + relay ready wait + tunnel TLS,
+            // so it must exceed ready_timeout while staying inside the budget.
+            let connect_timeout = if budget > dial_cfg.ready_timeout {
+                budget
+            } else {
+                dial_cfg.ready_timeout.saturating_add(Duration::from_millis(1))
+            };
+            let bridge = relay::RelayBridge::start(dial_cfg)?;
+            let local_base = bridge.local_base().to_owned();
+            relay_bridge = Some(bridge);
+            let builder = reqwest::Client::builder()
+                .tls_backend_preconfigured(tls)
+                .connect_timeout(connect_timeout)
+                .https_only(true)
+                .redirect(reqwest::redirect::Policy::none())
+                .no_proxy();
+            (builder, None, local_base, parsed_relay.as_str().trim_end_matches('/').to_owned())
+        } else if entry.is_bearer() {
+            // Every check below and every request use the parsed, normalised URL,
+            // so what is validated is what is sent. Don't echo the URL.
+            let parsed = parse_host_url(&entry.url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
+            let url = parsed.as_str();
             let https = is_https(url);
             let loopback_http = is_loopback_http(url);
             let loopback = loopback_http || is_loopback_url(url);
@@ -311,8 +399,11 @@ impl Client {
                     builder
                 }
             };
-            (builder, token.clone())
+            let base = url.trim_end_matches('/').to_owned();
+            (builder, token.clone(), base.clone(), base)
         } else {
+            let parsed = parse_host_url(&entry.url).map_err(|e| anyhow!("host {host:?}: {e}"))?;
+            let url = parsed.as_str();
             // Pinning lives in the TLS layer, so plain HTTP or a redirect would
             // bypass it (spec §5.2, §6.4; review R-00 #1).
             ensure!(is_https(url), "host {host:?}: url must start with https://");
@@ -331,7 +422,8 @@ impl Client {
                 Some(p) => builder.proxy(reqwest::Proxy::all(p).map_err(|_| bad_proxy("proxy", p))?),
                 None => builder.no_proxy(),
             };
-            (builder, None)
+            let base = url.trim_end_matches('/').to_owned();
+            (builder, None, base.clone(), base)
         };
         // Every request, including the raw put.chunk / fs.read_bytes ones in
         // transfer.rs, carries these (spec §5.9, design §2.3).
@@ -346,13 +438,15 @@ impl Client {
         }
         Ok(Client {
             http: builder.default_headers(headers).build()?,
-            base: url.trim_end_matches('/').to_owned(),
+            base,
+            cache_url,
             host: host.to_owned(),
             expected_host: entry.host_id.clone(),
             bearer_token,
             deadline,
             preconnect: cfg.preconnect.clone(),
             preconnect_done: std::sync::atomic::AtomicBool::new(false),
+            relay_bridge,
         })
     }
 
@@ -363,18 +457,18 @@ impl Client {
 
     /// Age of a fresh cached `hello` for this host, if one exists.
     pub fn cached_hello_age(&self) -> Option<Duration> {
-        read_hello_cache(&cache_dir(), &self.host, &self.base).map(|(_, age)| age)
+        read_hello_cache(&cache_dir(), &self.host, &self.cache_url).map(|(_, age)| age)
     }
 
     /// Store a fresh `hello` result in the cache.
     pub fn save_hello(&self, hello: &HelloResult) -> std::io::Result<PathBuf> {
-        write_hello_cache(&cache_dir(), &self.host, &self.base, hello)
+        write_hello_cache(&cache_dir(), &self.host, &self.cache_url, hello)
     }
 
     /// Return the cached `hello` if it is younger than one day, otherwise
     /// fetch it from the server and cache it (design §2.6).
     pub async fn hello(&self) -> Result<HelloResult, CallError> {
-        if let Some((hello, _)) = read_hello_cache(&cache_dir(), &self.host, &self.base) {
+        if let Some((hello, _)) = read_hello_cache(&cache_dir(), &self.host, &self.cache_url) {
             return Ok(hello);
         }
         let hello: HelloResult = self.call("hello", &serde_json::json!({})).await?;
@@ -484,7 +578,17 @@ impl Client {
                     }
                     decoded
                 }
-                Err(e) => Err(CallError::Transport(anyhow::Error::new(e).context(url))),
+                Err(e) => {
+                    if let Some(msg) = self.relay_bridge.as_ref().and_then(relay::RelayBridge::take_last_error) {
+                        if msg.contains("401") || msg.contains("403") || msg.contains("400") || msg.contains("404") {
+                            Err(CallError::Transport(anyhow!("{msg}")))
+                        } else {
+                            Err(CallError::Transport(anyhow::Error::new(e).context(msg)))
+                        }
+                    } else {
+                        Err(CallError::Transport(anyhow::Error::new(e).context(url)))
+                    }
+                }
             };
             if let Err(CallError::Api { ref body, .. }) = result
                 && should_refresh_hello(body.error.code)
@@ -845,10 +949,7 @@ mod tests {
         std::fs::write(&key, &id.key_pem)?;
         let fp = id.fingerprint()?;
         let mut hosts = BTreeMap::new();
-        hosts.insert(
-            "t".to_owned(),
-            HostEntry { url: url.to_owned(), fp, host_id: None, proxy: None, token_file: None },
-        );
+        hosts.insert("t".to_owned(), HostEntry { url: url.to_owned(), fp, ..HostEntry::default() });
         Ok(ClientConfig { budget_s: None, preconnect: None, cert, key, hosts })
     }
 
@@ -868,10 +969,7 @@ mod tests {
     fn bearer_url_rules_allow_https_and_loopback_http_only() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let make = |url: &str| {
             let mut hosts = BTreeMap::new();
-            hosts.insert(
-                "b".to_owned(),
-                HostEntry { url: url.to_owned(), fp: String::new(), host_id: None, proxy: None, token_file: None },
-            );
+            hosts.insert("b".to_owned(), HostEntry { url: url.to_owned(), ..HostEntry::default() });
             ClientConfig { budget_s: None, preconnect: None, cert: PathBuf::new(), key: PathBuf::new(), hosts }
         };
         for ok in [
@@ -1066,6 +1164,64 @@ mod tests {
         let got = client.wait_loop(first, None).await?;
         assert_eq!(got.state, ych_proto::JobState::AwaitingInput);
         assert!(started.elapsed() < Duration::from_secs(1));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn relay_host_validation() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("ych-client-relay-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let id = ych_auth::Identity::generate()?;
+        let cert = dir.join("c.pem");
+        let key = dir.join("k.pem");
+        std::fs::write(&cert, &id.cert_pem)?;
+        std::fs::write(&key, &id.key_pem)?;
+        let fp = id.fingerprint()?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+
+        let make_cfg = |entry: HostEntry| ClientConfig {
+            budget_s: None,
+            preconnect: None,
+            cert: cert.clone(),
+            key: key.clone(),
+            hosts: [("r".to_owned(), entry)].into(),
+        };
+
+        // Missing fp must fail
+        let no_fp = make_cfg(HostEntry {
+            relay: Some("ws://127.0.0.1:7024/v1/relay".to_owned()),
+            relay_token: Some("tok".to_owned()),
+            ..HostEntry::default()
+        });
+        assert!(Client::new(&no_fp, "r", deadline).is_err());
+
+        // Plain ws:// non-loopback must fail
+        let non_loopback_ws = make_cfg(HostEntry {
+            relay: Some("ws://relay.example.com/v1/relay".to_owned()),
+            relay_token: Some("tok".to_owned()),
+            fp: fp.clone(),
+            ..HostEntry::default()
+        });
+        assert!(Client::new(&non_loopback_ws, "r", deadline).is_err());
+
+        // Missing token must fail
+        let no_tok = make_cfg(HostEntry {
+            relay: Some("ws://127.0.0.1:7024/v1/relay".to_owned()),
+            fp: fp.clone(),
+            ..HostEntry::default()
+        });
+        assert!(Client::new(&no_tok, "r", deadline).is_err());
+
+        // Valid loopback ws:// relay with fp + token succeeds
+        let ok = make_cfg(HostEntry {
+            relay: Some("ws://127.0.0.1:7024/v1/relay".to_owned()),
+            relay_token: Some("tok".to_owned()),
+            fp,
+            ..HostEntry::default()
+        });
+        assert!(Client::new(&ok, "r", deadline).is_ok());
+
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

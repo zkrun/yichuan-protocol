@@ -19,6 +19,7 @@ logs and transfers. Design rationale: `docs/design/设计与计划.md` (Chinese)
 | `crates/ych-text` | Pure view rendering and redaction (ADR-0011). No I/O. | proto |
 | `crates/ych-platform` | Job dir format, per-job shim (masks secrets before logging), OS interface `os::Os` (process start, liveness, signals, shell dialect, input probe; ADR-0015 — the server calls only `os::*` for these), tmux terminals (`pty`, ADR-0016), sudo helpers | proto, text |
 | `crates/ych-server` | Daemon: HTTP routing, job store | proto, auth, platform |
+| `crates/ych-relay` | Optional WSS pairing relay (`ych relay`) and outbound dialer | auth |
 | `crates/ych-client` | Client library: config, budgeted calls, retries | proto, auth |
 | `crates/ych-cli` | Binary `ych` (CLI + `daemon` + hidden `shim`); conformance tests in `tests/` | all |
 | `spec/` | Normative spec | — |
@@ -27,7 +28,7 @@ logs and transfers. Design rationale: `docs/design/设计与计划.md` (Chinese)
 | `docs/design/` | Design notes and research (informative, Chinese) | — |
 | `site/` | Public project page: plain static files, no build step (Cloudflare Pages output directory). No IPs, real host names or domains, tokens, emails or personal names | — |
 
-Dependency direction is one-way: proto ← text ← platform; proto ← auth; auth/platform ← server/client ← cli.
+Dependency direction is one-way: proto ← text ← platform; proto ← auth; auth ← relay ← server/client/cli; auth/platform ← server/client ← cli.
 
 ## Invariants (do not break)
 

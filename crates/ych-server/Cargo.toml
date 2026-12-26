@@ -20,6 +20,7 @@ toml = "1.2.3"
 ych-auth = { version = "0.3.0", path = "../ych-auth" }
 ych-platform = { version = "0.3.0", path = "../ych-platform" }
 ych-proto = { version = "0.3.0", path = "../ych-proto" }
+ych-relay = { version = "0.3.0", path = "../ych-relay" }
 ych-text = { version = "0.3.0", path = "../ych-text" }
 
 [dev-dependencies]

@@ -145,7 +145,7 @@ where
     ych_platform::windows::acl::prepare_private_root(&cfg.state_dir)?;
     hostid::init(&cfg.state_dir, &cfg.name)?;
     let identity = Identity::load(&cfg.cert, &cfg.key)?;
-    let has_key = cfg.listen.iter().any(|l| l.auth == config::AuthMode::Key);
+    let has_key = cfg.listen.iter().any(|l| l.auth == config::AuthMode::Key) || !cfg.relay.is_empty();
     let clients = if has_key {
         let clients_text = std::fs::read_to_string(&cfg.authorized_clients)
             .with_context(|| format!("read {}", cfg.authorized_clients.display()))?;
@@ -222,6 +222,18 @@ where
                 tasks.spawn(serve_bearer(listener, acceptor, Arc::clone(&tokens_path), Arc::clone(&state)));
             }
         }
+    }
+    for relay in &cfg.relay {
+        let token = relay.resolve_token()?;
+        let tls = Arc::clone(key_tls.as_ref().ok_or_else(|| anyhow::anyhow!("missing key TLS config"))?);
+        eprintln!(
+            "ychd {}: connecting to relay {} (key mode, standby {}), fingerprint {}",
+            cfg.name,
+            relay.url,
+            relay.standby,
+            identity.fingerprint()?
+        );
+        tasks.spawn(serve_relay(relay.clone(), token, TlsAcceptor::from(tls), Arc::clone(&state)));
     }
     on_ready();
     tokio::select! {
@@ -384,44 +396,106 @@ async fn serve(listener: TcpListener, acceptor: TlsAcceptor, state: Arc<State>) 
         let acceptor = acceptor.clone();
         let state = Arc::clone(&state);
         tokio::spawn(async move {
-            let _permit = permit;
-            const TIMEOUT: Duration = Duration::from_secs(10);
-            let Ok(Ok(tls)) = tokio::time::timeout(TIMEOUT, acceptor.accept(tcp)).await else { return };
-            let (active, activity) = tokio::sync::watch::channel(0);
-            let peer = tls.get_ref().1.peer_certificates().and_then(|certs| certs.first());
-            let fingerprint = peer.map(ych_auth::fingerprint).unwrap_or_default();
-            let close = Arc::new(AtomicBool::new(false));
-            let close_on_unauth = Arc::clone(&close);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let request = ActiveRequest::start(&active, Some(Arc::clone(&close_on_unauth)));
-                let state = Arc::clone(&state);
-                let fingerprint = fingerprint.clone();
-                async move {
-                    let mut request = request;
-                    Ok::<_, Infallible>(match state.pairing.identify(&fingerprint).await {
-                        Some(c) => {
-                            request.closes = None;
-                            handle_authorized(&state, &c, req).await
-                        }
-                        None => {
-                            let version = req.version();
-                            let response = if pair::is_pair(&req) && !fingerprint.is_empty() {
-                                pair::handle(&state, pair::Credential::Key(fingerprint), req).await
-                            } else {
-                                reply::<()>(Err(ErrorBody::new(
-                                    ErrorCode::Unauthorized,
-                                    format!("client key {fingerprint} is not in authorized_clients"),
-                                )
-                                .with_detail(serde_json::json!({ "fingerprint": fingerprint }))))
-                            };
-                            closing(response, version)
-                        }
-                    })
-                }
-            });
-            serve_io(tls, service, activity, close).await;
+            serve_key_stream(tcp, acceptor, state, permit).await;
         });
     }
+}
+
+/// Maintain `relay.standby` outbound host connections to a WSS pairing relay.
+/// Each paired stream is fed directly into the standard key-mode mTLS pipeline.
+async fn serve_relay(
+    relay: config::RelayConfig,
+    token: String,
+    acceptor: TlsAcceptor,
+    state: Arc<State>,
+) -> Result<()> {
+    let mut workers = tokio::task::JoinSet::new();
+    for _ in 0..relay.standby {
+        let dial_cfg = {
+            let mut dial =
+                ych_relay::RelayDialConfig::new(relay.url.clone(), token.clone(), ych_relay::RelayRole::Host)
+                    .with_room(relay.room.clone());
+            dial.proxy = ych_relay::ambient_proxy(&relay.url);
+            dial
+        };
+        let acceptor = acceptor.clone();
+        let state = Arc::clone(&state);
+        workers.spawn(async move {
+            let mut backoff = Duration::from_millis(200);
+            const MAX_BACKOFF: Duration = Duration::from_secs(5);
+            loop {
+                let started = std::time::Instant::now();
+                match ych_relay::connect(&dial_cfg).await {
+                    Ok(stream) => {
+                        backoff = Duration::from_millis(200);
+                        let Ok(permit) = state.connections.clone().try_acquire_owned() else {
+                            drop(stream);
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                            continue;
+                        };
+                        let acceptor = acceptor.clone();
+                        let state = Arc::clone(&state);
+                        tokio::spawn(async move {
+                            serve_key_stream(stream, acceptor, state, permit).await;
+                        });
+                    }
+                    // The end of a normal wait without a client: connect again now.
+                    Err(_) if started.elapsed() >= Duration::from_secs(60) => backoff = Duration::from_millis(200),
+                    Err(e) => {
+                        eprintln!("ychd: relay {} reconnect in {}ms: {e:#}", dial_cfg.url, backoff.as_millis());
+                        tokio::time::sleep(backoff).await;
+                        backoff = (backoff * 2).min(MAX_BACKOFF);
+                    }
+                }
+            }
+        });
+    }
+    while let Some(res) = workers.join_next().await {
+        let _ = res;
+    }
+    Ok(())
+}
+
+async fn serve_key_stream<I>(io: I, acceptor: TlsAcceptor, state: Arc<State>, permit: tokio::sync::OwnedSemaphorePermit)
+where
+    I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let _permit = permit;
+    const TIMEOUT: Duration = Duration::from_secs(10);
+    let Ok(Ok(tls)) = tokio::time::timeout(TIMEOUT, acceptor.accept(io)).await else { return };
+    let (active, activity) = tokio::sync::watch::channel(0);
+    let peer = tls.get_ref().1.peer_certificates().and_then(|certs| certs.first());
+    let fingerprint = peer.map(ych_auth::fingerprint).unwrap_or_default();
+    let close = Arc::new(AtomicBool::new(false));
+    let close_on_unauth = Arc::clone(&close);
+    let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+        let request = ActiveRequest::start(&active, Some(Arc::clone(&close_on_unauth)));
+        let state = Arc::clone(&state);
+        let fingerprint = fingerprint.clone();
+        async move {
+            let mut request = request;
+            Ok::<_, Infallible>(match state.pairing.identify(&fingerprint).await {
+                Some(c) => {
+                    request.closes = None;
+                    handle_authorized(&state, &c, req).await
+                }
+                None => {
+                    let version = req.version();
+                    let response = if pair::is_pair(&req) && !fingerprint.is_empty() {
+                        pair::handle(&state, pair::Credential::Key(fingerprint), req).await
+                    } else {
+                        reply::<()>(Err(ErrorBody::new(
+                            ErrorCode::Unauthorized,
+                            format!("client key {fingerprint} is not in authorized_clients"),
+                        )
+                        .with_detail(serde_json::json!({ "fingerprint": fingerprint }))))
+                    };
+                    closing(response, version)
+                }
+            })
+        }
+    });
+    serve_io(tls, service, activity, close).await;
 }
 
 /// Announce the end of an HTTP/1 connection after an unknown credential.

@@ -867,6 +867,7 @@ mod tests {
                 host_id: None,
                 proxy: None,
                 token_file: None,
+                ..HostEntry::default()
             },
         );
         let cfg = ClientConfig { budget_s: None, preconnect: None, cert, key, hosts };
@@ -1097,6 +1098,7 @@ mod tests {
                     host_id: Some(id.into()),
                     proxy: None,
                     token_file: None,
+                    ..HostEntry::default()
                 },
             );
             let cfg =
@@ -1151,6 +1153,7 @@ mod tests {
                 host_id: Some(id.into()),
                 proxy: None,
                 token_file: None,
+                ..HostEntry::default()
             },
         );
         let cfg = ClientConfig { budget_s: None, preconnect: None, cert, key, hosts };

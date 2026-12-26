@@ -25,6 +25,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "unlock",
             "prune",
             "daemon",
+            "relay",
         ],
     ),
     ("Other", &["mcp", "guide", "schema", "call", "keygen", "fp"]),

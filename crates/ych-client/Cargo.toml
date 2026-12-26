@@ -14,6 +14,7 @@ toml = "1.2.3"
 ulid = "3.0.0"
 ych-auth = { version = "0.3.0", path = "../ych-auth" }
 ych-proto = { version = "0.3.0", path = "../ych-proto" }
+ych-relay = { version = "0.3.0", path = "../ych-relay" }
 
 [lints]
 workspace = true

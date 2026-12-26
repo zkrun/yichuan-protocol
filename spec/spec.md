@@ -1815,8 +1815,73 @@ characters with `…`); `job_state` the job's state for job conditions;
 `permission`, `too_large`, `encoding`, `not_file` when the last probe could
 not complete.
 
+## 20. WSS pairing relay (P6)
+
+When neither host nor client can accept inbound connections directly, both
+MAY connect outbound to a thin WebSocket pairing relay (`ych relay`), which
+can sit behind an HTTP reverse proxy (such as Caddy or Cloudflare) or terminate
+TLS itself.
+
+- **Endpoint & headers.** Clients and hosts upgrade to WebSocket at `/v1/relay`
+  (or `/`) presenting:
+  - `Authorization: Bearer <token>` — room- and role-scoped token (verified in
+    constant time against SHA-256 digests).
+  - `X-Ych-Role: host | client` — MUST match the token's role (`403` on mismatch).
+  - `X-Ych-Room: <name>` (optional) — when present, MUST match the token's room
+    (`403` on mismatch).
+  Unknown or missing tokens are rejected with `401`.
+- **Pairing & framing.** Within a room, the relay pairs waiting hosts and
+  clients in FIFO order, sends the text frame `{"ready":true}` to both peers,
+  and transparently forwards binary frames bidirectionally while sending
+  periodic WebSocket `Ping` frames (default 20 s). During the waiting phase,
+  both the relay and each dialing peer treat three consecutive ping periods
+  with no received frame as a dead connection and close it; a host dialer
+  reconnects immediately afterward. Waiting and active connections are also
+  bounded by configurable timeouts and connection/queue limits. A client that
+  abandons a dial (local bridge closed or budget exhausted) MUST close its
+  relay socket so the waiting queue drops the placeholder.
+- **End-to-end security.** The byte stream carried inside WebSocket binary
+  frames MUST run key-mode TLS 1.3 mTLS (§5.2, §6.4): the client pins the
+  host's Ed25519 certificate fingerprint and presents its own Ed25519 client
+  certificate checked against `authorized_clients`. The relay only forwards
+  ciphertext and cannot inspect or forge `ych/1` requests.
+- **Configuration.**
+  - Host (`daemon.toml`): optional `[[relay]]` entries (`url`, `token` or
+    `token_file`, optional `room`, optional `standby` 1..=16 defaulting to 2).
+    A daemon MAY run with `[[relay]]` only (no `[[listen]]`).
+  - Client (`config.toml`): optional `relay`, `relay_token` / `relay_token_file`
+    (or `YCH_RELAY_TOKEN`), and `relay_room` on `[hosts.<name>]`; `fp`, `cert`
+    and `key` are required. Plain `ws://` is permitted only on loopback; all
+    other relay URLs MUST use `wss://`. Outbound `wss://` dials MAY use an
+    HTTP CONNECT proxy from `proxy` on the host entry or from `HTTPS_PROXY` /
+    `HTTP_PROXY` / `ALL_PROXY` (and lowercase forms), unless `NO_PROXY` lists
+    the relay's host. Loopback `ws://` never uses a proxy. A client gives up
+    a paired host that does not answer its TLS ClientHello within 10 s and
+    connects again within its budget.
+
+- **Three-step setup.** No configuration file has to be written by hand.
+  1. On the relay: `ych relay init --url wss://...` writes `relay.toml`
+     with random host and client tokens and prints `ych relay <config>`
+     plus one host command `ych up --relay <invite>`. `ych relay add-room`
+     adds another room and prints a new invite. An existing config is not
+     replaced unless `--force` is given.
+  2. On the host: `ych up --relay <invite>` stores the relay in
+     `daemon.toml` (including the optional `client_token`) and prints a
+     pairing code. `ych up --relay <invite> --no-code` only stores the
+     relay. Where `ych up` is not used, `ych pair --relay <invite>`
+     stores the relay and, once the daemon has started, prints the code.
+     A later `ych pair --relay` reuses the stored relay.
+  3. On the client: `ych join <code>` pairs through the relay and writes
+     `relay`, `relay_room`, `relay_token` and the host fingerprint.
+     The client code and the saved client config MUST NOT contain the host
+     role token.
+  The invite is `ych-relay-v1,<url>,<room>,<host_token>,<client_token>`.
+  A relay pairing code is
+  `ychr1,<host>,<url>,<room>,<client_token>,<fingerprint>,<host_id>,<secret>`.
+  There is no option to allow plain `ws://` off loopback (ADR-0022).
+
 ## 99. Not yet specified
 
-`exec` snapshots (P5), journal, CAS and key retention (P5), relay.
+`exec` snapshots (P5), journal, CAS and key retention (P5).
 Terminal jobs without tmux, adopting tmux panes the user
 opened, per-host prompt patterns. See `docs/design/规范大纲.md`.
