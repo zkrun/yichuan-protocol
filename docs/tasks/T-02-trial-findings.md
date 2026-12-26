@@ -18,6 +18,8 @@ Windows 笔记本，PowerShell。交付：一个草稿 PR，每个问题一个�
 
 - 现象：PowerShell 管道送的脚本末尾带 `\r`，远端 bash 报 `$'\r': command not found`，退出码 127。
 - 要求：客户端送脚本给 Linux 主机前把 CRLF 转成 LF，或检测到 `\r` 时明确提示；理由写在 PR 里。
+- 处理：`ych sh` 的脚本含 CRLF 时查一次 `hello`（有缓存），主机不是 Windows 就转成 LF，并去掉开头的
+  BOM；主机是 Windows 则原样发送。`--stdin` 文件是数据，不改，只在标准错误里提示。
 
 ## 3. Windows 客户端没有预编译版本
 

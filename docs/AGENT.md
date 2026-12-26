@@ -3,6 +3,7 @@
 - Run a single command with `ych x HOST -- program args...`; for example, run the tests of a project with `ych x HOST -- cargo test`.
 - Set the working directory of one call with `ych x HOST --cwd PROJECT_DIR -- cargo test`; relative paths start at the remote home directory.
 - Always send scripts as a quoted heredoc: `ych sh HOST <<'EOF'` on the first line, the script from the next line on, and `EOF` alone on the last line.
+- To run a script file, send it with `ych sh HOST < FILE` (in PowerShell: `cmd /c "ych sh HOST < FILE"`); Windows line endings are converted for hosts that are not Windows. `--stdin FILE` is input for a program, not the script.
 - With `ych sh`, `cd` and `export` carry over to the next `ych x` or `ych sh` call in the same session if the script had finished, and the changes were recorded, by the server's first reply; `--cwd` overrides the directory for one call.
 - Changes made by `ych x`, or by any job that had to be waited for again (by the client itself or with `ych wait`), are not saved.
 - To see which changes were saved, start the script with `ych --json sh HOST <<'EOF'` and read `sticky` in the result.

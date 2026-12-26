@@ -1551,8 +1551,9 @@ fn parse_edits(input: &str) -> Result<Vec<Edit>> {
     }
 }
 
-async fn start_job(cli: &Cli, host: &str, opts: &ExecOpts, args: ExecArgs) -> Result<JobResult> {
+async fn start_job(cli: &Cli, host: &str, opts: &ExecOpts, mut args: ExecArgs) -> Result<JobResult> {
     let client = connect(cli, host)?;
+    api(script::line_ends(&client, &mut args).await)?;
     api(if opts.no_wait { client.exec_no_wait(args).await } else { client.exec(args).await })
 }
 

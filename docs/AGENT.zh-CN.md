@@ -3,6 +3,7 @@
 - 单条命令用 `ych x HOST -- 程序 参数...`，例如在项目目录跑测试用 `ych x HOST -- cargo test`。
 - 指定本次工作目录用 `ych x HOST --cwd 项目目录 -- cargo test`，相对路径从远端家目录算起。
 - 脚本一律用带引号的 heredoc，首行写 `ych sh HOST <<'EOF'`，下一行开始写脚本，最后独占一行写 `EOF`。
+- 要运行脚本文件，用 `ych sh HOST < FILE`（PowerShell 里用 `cmd /c "ych sh HOST < FILE"`）；主机不是 Windows 时，脚本里的 Windows 换行会自动转换。`--stdin FILE` 是给程序的输入，不是脚本。
 - 用 `ych sh` 跑脚本时，如果服务端首次回复时脚本已结束且变化已记录，`cd` 和 `export` 会带到同一会话的下一次 `ych x` 或 `ych sh` 调用；`--cwd` 只改当次的目录。
 - `ych x` 和需要续等的作业（包括客户端自动续等或手动 `ych wait`）都不会保存这些变化。
 - 要确认保存了哪些变化，启动脚本时用 `ych --json sh HOST <<'EOF'`，查看结果中的 `sticky`。
