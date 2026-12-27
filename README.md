@@ -274,7 +274,9 @@ EOF
 
 If an agent's sandbox reaches the tailnet only through a proxy, join with
 `ych join CODE --proxy http://HOST:PORT` (or `socks5h://HOST:PORT`; from v0.4.1). If the
-proxy's credentials change, name the variable that holds them: `--proxy-auth-env HTTPS_PROXY`. For a
+proxy's credentials change, name the variable that holds them: `--proxy-auth-env HTTPS_PROXY`. It holds either a proxy
+URL, where special characters in the password are escaped as in every URL (`@` is `%40`), or
+`user:password`, which is taken literally up to the end. For a
 host that is already connected, for example over Tailscale userspace networking, add
 `proxy = "socks5h://localhost:1055"` to the host entry and optionally
 `preconnect = "<command that restarts tailscaled>"` at the top level.
