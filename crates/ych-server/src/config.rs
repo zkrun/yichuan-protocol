@@ -233,9 +233,9 @@ mod tests {
     use super::*;
 
     fn load_toml(body: &str) -> Result<DaemonConfig> {
-        let nanos =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("ych-cfg-{}-{nanos}", std::process::id()));
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("ych-cfg-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
         let path = dir.join("daemon.toml");
         std::fs::write(&path, body)?;

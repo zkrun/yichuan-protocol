@@ -175,6 +175,7 @@ P3-08 follow-up done 2026-12-25: AGENT.md says to run `ych wait HOST JOB` after 
 - Test flake `input::tests::delivers_two_thousand_records_in_order` on Windows (runs 51896213995, 51896558476): 2000 synced writes took longer than its 60 s on slow runner disks; it now fails only when nothing is acknowledged for 30 s.
 - Test flake `argv::cleanup_after_main_exit` on Windows (main 8f2d776): cleanup could come before the background ping had written; the main process now stays for two seconds. Its limit is 10 s since #28 (one run took 6.8 s of 5).
 - Test flake `pairing::proxy_credentials_are_read_at_every_run` (#29): it looked for the password `p2` in the config, and a random fingerprint contained `p2`; it now looks for `u2:p2`.
+- Test flake `config::tests` on Windows (#29): two tests named their directory after the same clock tick; the name now has a counter.
 - v0.1.0 is published (2026-12-25, tag on f128939); the aarch64 file was downloaded and smoke-tested on a real host.
 - Releases (2026-12-25, ADR-0019): a tag `vX.Y.Z` publishes static Linux binaries for x86_64 and aarch64 (`.github/workflows/release.yml`; AGENTS.md "Releasing"). From v0.3.0 also `ych-windows-x86_64.exe` (ADR-0021). macOS builds from source and is not covered by CI.
 - Project page (2026-12-25): `site/`, plain static, Cloudflare Pages project `yichuan-protocol` (build command empty, output directory `site`, watch path `site/*`). Chinese at `/`, English at `/en/`; change both, and `README.md` with `README.zh-CN.md`, together.
