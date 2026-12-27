@@ -155,14 +155,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <p class="lead">The agent types the commands; <code>ych</code> brings its own guide. You only say what you want done.</p>
   <div class="feats">
     <article>
-      <h3>An install asks first</h3>
-      <p class="usual"><b>Usually</b>Halfway through it asks “Continue?”. By the time the agent reads that, its call is over and it cannot answer. It stops the install and starts again with “yes to all”.</p>
-      <p class="with"><b>Yichuan</b>The install waits where it is. The agent reads the question, checks with you if in doubt, answers, and the install goes on. Linux hosts only for now.</p>
+      <h3>A website is restarting</h3>
+      <p class="usual"><b>Usually</b>It takes a while to come back, so the agent checks every few seconds. Each check is one more call.</p>
+      <p class="with"><b>Yichuan</b>The agent asks once to be told. The host watches the site and answers as soon as it opens.</p>
     </article>
     <article>
-      <h3>A website is restarting</h3>
-      <p class="usual"><b>Usually</b>It takes a while to come back. The agent tries every few seconds, one call after another.</p>
-      <p class="with"><b>Yichuan</b>The host watches the site and tells the agent as soon as it opens, which saves those calls.</p>
+      <h3>The same setup again</h3>
+      <p class="usual"><b>Usually</b>Every call is like a new terminal: change to the directory, set the variables, all over again.</p>
+      <p class="with"><b>Yichuan</b>Set up once. The host remembers, and the next command starts from there.</p>
     </article>
     <article>
       <h3>A password in the output</h3>
