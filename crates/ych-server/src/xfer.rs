@@ -161,7 +161,7 @@ fn put_begin_blocking(
     let meta_path = meta_file(state_dir, xfer);
     let now = now_ms();
     let _mg = lock.meta_mu.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(mut existing) = read_meta(&meta_path)
+    if let Some(mut existing) = load_meta(&meta_path)?
         && !existing.committed
         && !is_expired(&existing, now)
         && existing.identity == identity
@@ -248,7 +248,7 @@ async fn put_chunk(call: &Call<'_>) -> ApiResult<PutChunkResult> {
     let meta_path = meta_file(&call.state.state_dir, &q.xfer);
     let meta = {
         let _mg = lock.meta_mu.lock().unwrap_or_else(|e| e.into_inner());
-        read_meta(&meta_path)
+        load_meta(&meta_path)?
     };
     let Some(meta) = meta.filter(|m| m.identity == identity && !m.committed) else {
         return Err(not_found("unknown or expired transfer"));
@@ -282,7 +282,7 @@ async fn put_chunk(call: &Call<'_>) -> ApiResult<PutChunkResult> {
         write_chunk_at(&spool_path, offset, &body).map_err(map_io_err)?;
         // Mark the chunk received ONLY after the write completes (spec §16.1).
         let _mg = lock.meta_mu.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(mut latest) = read_meta(&meta_path).filter(|m| !m.committed) else {
+        let Some(mut latest) = load_meta(&meta_path)?.filter(|m| !m.committed) else {
             return Err(not_found("transfer disappeared"));
         };
         insert_have(&mut latest.have, index);
@@ -308,7 +308,7 @@ async fn put_commit(call: &Call<'_>) -> ApiResult<PutCommitResult> {
     let meta_path = meta_file(&call.state.state_dir, &args.xfer);
     let meta = {
         let _mg = lock.meta_mu.lock().unwrap_or_else(|e| e.into_inner());
-        read_meta(&meta_path)
+        load_meta(&meta_path)?
     };
     let Some(mut meta) = meta.filter(|m| m.identity == identity) else {
         return Err(not_found("unknown or expired transfer"));
@@ -571,6 +571,16 @@ fn xfer_dir(state_dir: &Path) -> PathBuf {
 
 fn meta_file(state_dir: &Path, xfer: &str) -> PathBuf {
     xfer_dir(state_dir).join(format!("{xfer}.json"))
+}
+
+/// Like [`read_meta`], but a record that is there and cannot be read now (on
+/// Windows a virus scanner may hold it) is no missing transfer: try again.
+fn load_meta(path: &Path) -> ApiResult<Option<XferMeta>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(err(ErrorCode::Unavailable, format!("cannot read the transfer record now, try again: {e}"))),
+    }
 }
 
 fn read_meta(path: &Path) -> Option<XferMeta> {
@@ -1014,6 +1024,14 @@ mod tests {
         assert_eq!(have, vec![[0, 3]]);
         assert_eq!(count_have(&have), 3);
         assert!(is_complete(&have, 3) && !is_complete(&have, 4) && is_complete(&[], 0));
+    }
+
+    #[test]
+    fn unreadable_record_is_not_a_missing_transfer() {
+        let dir = std::env::temp_dir();
+        assert!(matches!(load_meta(&dir.join("ych-no-such-record.json")), Ok(None)));
+        // A directory cannot be read as a file on any system.
+        assert!(matches!(load_meta(&dir), Err(e) if e.error.code == ErrorCode::Unavailable));
     }
 
     #[test]
