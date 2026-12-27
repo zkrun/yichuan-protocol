@@ -155,14 +155,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <p class="lead">The agent types the commands; <code>ych</code> brings its own guide. You only say what you want done.</p>
   <div class="feats">
     <article>
-      <h3>A program stops to ask</h3>
-      <p class="usual"><b>Usually</b>A deploy asks “Continue?” halfway. The agent never sees the question and waits until it times out.</p>
-      <p class="with"><b>Yichuan</b>The question reaches the agent. It can check with you, answer, and the deploy goes on. Linux hosts only for now.</p>
+      <h3>An install asks first</h3>
+      <p class="usual"><b>Usually</b>Halfway through, the screen says “Continue? [y/N]”. The agent never sees it and waits until it times out.</p>
+      <p class="with"><b>Yichuan</b>The agent sees the question at once. It can check with you, answer y, and the install goes on. Linux hosts only for now.</p>
     </article>
     <article>
-      <h3>A service is starting</h3>
-      <p class="usual"><b>Usually</b>The agent guesses how long to wait: too short fails, too long wastes time.</p>
-      <p class="with"><b>Yichuan</b>The host watches for it and tells the agent as soon as the site answers.</p>
+      <h3>A website is restarting</h3>
+      <p class="usual"><b>Usually</b>It takes a while to come back. The agent looks too early, gets an error and thinks it broke something.</p>
+      <p class="with"><b>Yichuan</b>The host watches the site and tells the agent as soon as it opens. Then the agent checks it.</p>
     </article>
     <article>
       <h3>A password in the output</h3>
