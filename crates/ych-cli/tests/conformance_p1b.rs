@@ -1675,7 +1675,7 @@ fn agent_guide_smoke() -> R {
         {
             assert!(guide[start..rules].contains(want), "{want:?} missing in the example");
         }
-        assert!(guide.lines().filter(|line| line.starts_with("- ")).count() <= 40, "keep the guide within 40 rules");
+        assert!(guide.lines().filter(|line| line.starts_with("- ")).count() <= 46, "keep the guide within 46 rules");
         for line in guide[rules..].lines() {
             let known = line.is_empty() || line.starts_with("## ") || line.starts_with("- ");
             assert!(known, "expected one rule per line: {line}");

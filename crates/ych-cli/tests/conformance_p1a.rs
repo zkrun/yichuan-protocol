@@ -319,6 +319,92 @@ fn rejects_unknown_key_and_bad_pin() -> R {
     Ok(())
 }
 
+/// The hint of a running job carries the cursor; with it `ych wait` shows only
+/// what is new. The client keeps nothing between the calls.
+#[cfg_attr(windows, ignore = "unix-only: POSIX sh script")]
+#[test]
+fn wait_since_shows_only_new_output() -> R {
+    let h = Harness::start(8)?; // a few seconds of waiting per call
+    let out = h.ych_with(&h.config(), &["sh", "t"], Some("echo part-one; sleep 7; echo part-two; exit 7\n"))?;
+    let mut text = String::from_utf8(out.stdout)?;
+    assert_eq!(out.status.code(), Some(75), "{text}");
+    assert!(text.contains("part-one"), "{text}");
+    let (mut last, mut later) = (75, String::new());
+    for _ in 0..10 {
+        let (_, hint) = text.rsplit_once("keep waiting: ych wait t j1 --since ").ok_or("no hint")?;
+        let since = hint.trim().to_owned();
+        assert_eq!(since, "9", "the end of part-one");
+        let out = h.ych(&["wait", "t", "j1", "--since", &since])?;
+        (last, text) = (code(&out), String::from_utf8(out.stdout)?);
+        later.push_str(&text);
+        if last != 75 {
+            break;
+        }
+    }
+    assert_eq!(last, 7, "{later}");
+    assert!(later.contains("part-two") && !later.contains("part-one"), "{later}");
+
+    let v = h.json(&["wait", "t", "j1", "--since", "9"], None)?;
+    assert_eq!((&v["out"]["view"], &v["out"]["cursor"]), (&"part-two\n".into(), &18.into()), "{v}");
+    let v = h.json(&["wait", "t", "j1", "--since", "18"], None)?;
+    assert_eq!(v["out"]["view"], "", "{v}");
+
+    // Too much for one answer: the shortened view of everything, as without --since.
+    let out = h.ych_with(&h.config(), &["sh", "t"], Some("echo begin; seq 100000 109999; echo end\n"))?;
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = h.ych(&["wait", "t", "j2", "--since", "6"])?;
+    let text = String::from_utf8(out.stdout)?;
+    assert!(text.len() < 10_000 && text.contains("begin") && text.contains("end"), "{} bytes", text.len());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("too many to show"));
+    Ok(())
+}
+
+#[cfg_attr(windows, ignore = "unix-only: POSIX sh script")]
+#[test]
+fn env_options_reach_the_job() -> R {
+    let h = Harness::start(30)?;
+    let run = |args: &[&str]| {
+        Command::new(YCH).env("YCH_CONFIG", h.config()).env("T_LOCAL", "a b").env_remove("T_UNSET").args(args).output()
+    };
+    let show = ["--", "sh", "-c", "echo \"<$T_ONE|$T_LOCAL>\""];
+    let out = run(&[&["x", "t", "--env", "T_ONE=1=2", "--env-from", "T_LOCAL"][..], &show[..]].concat())?;
+    let text = String::from_utf8(out.stdout)?;
+    assert!(text.contains("<1=2|a b>"), "{text}\n{}", String::from_utf8_lossy(&out.stderr));
+
+    for (args, want) in [
+        (["--env-from", "T_UNSET"], "T_UNSET"),
+        (["--env", "synthetic-secret"], "NAME=VALUE"),
+        (["--env", "=x"], "NAME=VALUE"),
+    ] {
+        let out = run(&[&["x", "t"][..], &args[..], &show[..]].concat())?;
+        let err = String::from_utf8(out.stderr)?;
+        assert!(!out.status.success() && err.contains(want), "{args:?}: {err}");
+    }
+    let v = h.json(&["jobs", "t"], None)?;
+    assert_eq!(v["jobs"].as_array().map(Vec::len), Some(1), "a refused option starts nothing: {v}");
+    Ok(())
+}
+
+#[cfg_attr(windows, ignore = "unix-only: runs sleep")]
+#[test]
+fn jobs_can_be_filtered() -> R {
+    let h = Harness::start(30)?;
+    assert_eq!(code(&h.ych(&["x", "t", "--no-wait", "--", "sleep", "60"])?), 75);
+    for _ in 0..2 {
+        assert_eq!(code(&h.ych(&["x", "t", "--", "echo", "hi"])?), 0);
+    }
+    let ids = |args: &[&str]| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let v = h.json(&[&["jobs", "t"][..], args].concat(), None)?;
+        let jobs = v["jobs"].as_array().ok_or("jobs")?;
+        Ok(jobs.iter().filter_map(|j| j["job"].as_str().map(str::to_owned)).collect())
+    };
+    assert_eq!(ids(&[])?, ["j3", "j2", "j1"]);
+    assert_eq!(ids(&["--running"])?, ["j1"]);
+    assert_eq!(ids(&["--last", "2"])?, ["j3", "j2"]);
+    h.ych(&["kill", "t", "j1"])?;
+    Ok(())
+}
+
 /// Output is retrievable by cursor and never splits a UTF-8 character.
 #[cfg_attr(windows, ignore = "unix-only: sh script runs POSIX printf")]
 #[test]

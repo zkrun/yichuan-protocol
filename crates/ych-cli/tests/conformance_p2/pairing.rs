@@ -347,6 +347,10 @@ fn proxy_credentials_are_read_at_every_run() -> R {
     assert!(!out.status.success() && said.contains("the proxy refused the user name and password"), "{said}");
     assert!(!said.contains("synthpw"), "{said}");
     assert!(asked.elapsed() < Duration::from_secs(20), "{:?}", asked.elapsed());
+    let out = run(Some("u1:synthpw"), &["doctor", "t"])?;
+    let said = text(&out);
+    assert!(!out.status.success() && said.contains("the proxy refused the user name and password"), "{said}");
+    assert!(!said.contains("synthpw"), "{said}");
     let out = run(None, &["whoami", "t"])?;
     assert!(!out.status.success() && text(&out).contains("T_PROXY is not set"), "{}", text(&out));
 

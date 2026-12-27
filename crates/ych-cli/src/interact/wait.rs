@@ -7,15 +7,23 @@ use anyhow::{Result, bail};
 use clap::Args;
 use ych_client::{Client, MAX_POLL};
 use ych_proto::interact::{CondState, WaitArgs, WaitCond, WaitResult};
+use ych_proto::{DEFAULT_VIEW_BUDGET, JobOutputArgs, JobOutputResult, JobResult};
 
 use crate::out::outln;
-use crate::{Cli, api, connect, fence_token};
+use crate::{Cli, api, connect, fence_token, render_job};
+
+/// Time kept back from waiting for the request that reads the new output.
+const READ_TIME: Duration = Duration::from_secs(2);
 
 #[derive(Args, Debug, Default)]
 pub struct WaitOpts {
     /// With JOB: wait until a line of its output matches RE
     #[arg(long, value_name = "RE", requires = "job")]
     pub until: Option<String>,
+    /// With JOB: show only output from this byte on; `ych` prints the number while a job runs
+    #[arg(long, value_name = "N", requires = "job",
+        conflicts_with_all = ["until", "any", "port", "url", "status", "file", "pid"])]
+    pub since: Option<u64>,
     /// Also end when this job finishes (repeatable)
     #[arg(long = "any", value_name = "JOB")]
     pub any: Vec<String>,
@@ -47,7 +55,7 @@ pub struct WaitOpts {
 
 impl WaitOpts {
     /// True when none of the condition flags is set (plain `job.wait`);
-    /// `--timeout` is not a condition.
+    /// `--timeout` and `--since` are not conditions.
     pub fn is_empty(&self) -> bool {
         self.until.is_none()
             && self.any.is_empty()
@@ -95,6 +103,49 @@ pub fn client(cli: &Cli, host: &str, opts: &WaitOpts) -> Result<Client> {
         client.limit(Duration::from_secs(secs));
     }
     Ok(client)
+}
+
+/// `ych wait HOST JOB [--since N]`.
+pub async fn job(cli: &Cli, host: &str, job: &str, opts: &WaitOpts) -> Result<u8> {
+    let mut waiter = client(cli, host, opts)?;
+    let Some(since) = opts.since else {
+        return Ok(render_job(cli, host, &api(waiter.wait(job, None).await)?));
+    };
+    let reader = client(cli, host, opts)?;
+    let left = waiter.remaining();
+    if left > READ_TIME * 2 {
+        waiter.limit(left - READ_TIME);
+    }
+    let mut result = api(waiter.wait(job, None).await)?;
+    if let Err(why) = only_new(&reader, &mut result, since).await {
+        eprintln!("ych: {why}; this is the usual view of the whole output");
+    }
+    Ok(render_job(cli, host, &result))
+}
+
+/// Replace the view of the whole output by what came after byte `since`. The
+/// client keeps no state: the caller got `since` from the previous answer.
+/// `result` is unchanged on an error.
+async fn only_new(client: &Client, result: &mut JobResult, since: u64) -> Result<()> {
+    let new = result.out.cursor.saturating_sub(since);
+    if new > u64::from(DEFAULT_VIEW_BUDGET) {
+        bail!("{new} bytes are new, too many to show");
+    }
+    if new == 0 {
+        result.out.view.clear();
+        result.out.truncated = false;
+        return Ok(());
+    }
+    let args = JobOutputArgs { job: result.job.clone(), since: Some(since), max_bytes: Some(new), redact: None };
+    let page: JobOutputResult = match client.call("job.output", &args).await {
+        Ok(page) => page,
+        Err(e) => bail!("cannot read only the new output ({e})"),
+    };
+    result.out.cursor = page.next;
+    result.out.truncated = page.dropped.is_some();
+    result.out.dropped = page.dropped;
+    result.out.view = page.data;
+    Ok(())
 }
 
 pub async fn run(cli: &Cli, host: &str, job: Option<&str>, opts: &WaitOpts) -> Result<u8> {
@@ -272,6 +323,7 @@ mod tests {
     fn conditions_keep_the_documented_order_and_shared_flags() {
         let opts = WaitOpts {
             until: Some("ready".into()),
+            since: None,
             any: vec!["j2".into(), "j3".into()],
             port: vec!["127.0.0.1:80".into()],
             url: vec!["http://a/".into(), "http://b/".into()],

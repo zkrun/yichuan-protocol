@@ -172,6 +172,8 @@ pub async fn run(cfg: &ClientConfig, host: &str) -> Result<u8> {
     let entry = cfg.hosts.get(host).ok_or_else(|| anyhow!("unknown host {host:?} (not in config)"))?;
     let deadline = Instant::now() + cfg.budget();
     let mut report = Report::default();
+    // Not a check, so not on stdout: one line per check there.
+    eprintln!("ych {}", env!("CARGO_PKG_VERSION"));
 
     // 1. Proxy / SOCKS.
     let mut proxy_ok = true;
@@ -299,7 +301,7 @@ pub async fn run(cfg: &ClientConfig, host: &str) -> Result<u8> {
             if msg.contains("fingerprint mismatch") {
                 report.fail(STEPS[2], format!("pin mismatch: {msg}"));
             } else {
-                report.fail(STEPS[2], format!("handshake failed: {msg}"));
+                report.fail(STEPS[2], format!("no answer: {msg}"));
             }
         }
         Err(_) => report.fail(STEPS[2], "timed out"),

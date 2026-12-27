@@ -14,7 +14,7 @@ ych jobs HOST                         # 结果不明：先来这里查
 
 - 把 HOST 换成使用者提供的主机名，或从 `ych hosts` 列出的主机里取名字。
 - 把 JOB 换成返回的作业号（如 j7）。
-- 退出码 75 且状态为 `running` 表示仍在运行，用 `ych wait HOST JOB` 继续等同一作业，直到结束。
+- 退出码 75 且状态为 `running` 表示仍在运行，用 `ych wait HOST JOB` 继续等同一作业，直到结束。直接照抄回答最后一行的命令：其中的 `--since N` 让你只看到还没看过的输出。
 - 结果不明（本地超时，或没看到状态行）时先用 `ych jobs HOST` 核对最近的作业号、状态和命令，不要重跑原命令。
 - `ych` 断线时作业不会停：报错里有作业号，就用 `ych wait HOST JOB` 接着等；报错说命令可能已经启动，就先用 `ych jobs HOST` 查。
 - 报错说代理拒绝了账号密码，或证书与固定的指纹不符时，重试没有用：告诉使用者，绝不要自己改 `fp`。
@@ -34,6 +34,17 @@ ych jobs HOST                         # 结果不明：先来这里查
 - 若状态行显示 `exit=75`，远端程序已经退出，按程序的退出码处理。
 - 需要且获准提权时直接写 `sudo`，不要把密码放进命令或脚本。
 - 交互式编辑器会立即失败，改用非交互方式，例如用 `sed` 输出修改预览。
+
+- 给作业传变量用 `--env NAME=VALUE`，传本地已有的变量用 `--env-from NAME`，都写在 `--` 之前。值不会出现在远端命令行里，但会随作业存在主机上，输出里也不会脱敏。
+
+## 文件、自检和脚本
+
+- 发送文件用 `ych put LOCAL HOST:PATH`，取回文件用 `ych get HOST:PATH LOCAL`；两者都会核对校验和，退出码 75 时重跑同一条命令就会续传。覆盖使用者的文件前先征得同意。
+- 连不上时运行 `ych doctor HOST`：它依次检查代理、域名、证书和主机，并指出是哪一步不通。
+- `ych x`、`ych sh` 和 `ych wait HOST JOB` 的退出码：远端程序自己的退出码；或 75 还没结束，124 被它的 `--timeout` 终止，137 被杀掉，255 `ych` 自身失败或作业丢失，2 选项写错。程序自己也可能用这些数字时，看 JSON 里的 `state`。
+- 写自动化用 `ych --json x HOST -- program args...`，读 `job`、`state`（`running`、`awaiting_input`、`exited`、`timed_out`、`killed`、`lost`）、`exit.code`、`out.view`、`out.lines`、`out.truncated` 和 `out.cursor`（即 `--since` 的 N），不要解析状态行文字。
+- 这些 JSON 字段在协议 `ych/1` 内名称和含义不变；以后可能增加新字段，不认识的请忽略。`ych` 自身失败时 stdout 为空，原因在 stderr。
+- 作业列表太长时用 `ych jobs HOST --running` 或 `ych jobs HOST --last 5`。
 
 ## 查看输出
 
