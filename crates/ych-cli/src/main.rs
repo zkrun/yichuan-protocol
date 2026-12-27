@@ -198,7 +198,7 @@ enum Cmd {
     /// Install ychd over SSH and pin its host certificate
     Enroll(enroll::Options),
     /// On the host: install the daemon as a service and make a code for one agent
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     Up(pairing::UpOptions),
     /// Internal (ych up): the part that needs administrator rights
     #[cfg(windows)]
@@ -220,8 +220,8 @@ enum Cmd {
         #[arg(long, value_name = "PATH")]
         daemon_config: Option<PathBuf>,
     },
-    /// On a Linux host: remove the service again; keys, clients and history stay
-    #[cfg(target_os = "linux")]
+    /// On a Linux or macOS host: remove the service again; keys, clients and history stay
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     Uninstall {
         /// Also stop all running jobs and delete keys, clients and history
         #[arg(long)]
@@ -1102,14 +1102,14 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(1)
         }
         Cmd::Enroll(opts) => enroll::run(&cli, opts).await,
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         Cmd::Up(opts) => pairing::up(&cli, opts).await,
         #[cfg(windows)]
         Cmd::UpElevated(opts) => pairing::windows::elevated(opts),
         Cmd::Pair(opts) => pairing::pair(&cli, opts).await,
         Cmd::Clients { daemon_config } => manage::clients(&cli, daemon_config.as_deref()),
         Cmd::Revoke { client, daemon_config } => manage::revoke(&cli, daemon_config.as_deref(), client),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         Cmd::Uninstall { purge } => manage::uninstall(&cli, *purge),
         Cmd::Join(opts) => pairing::join(&cli, opts).await,
         Cmd::EnrollConfig { daemon_toml, addr, out, bearer } => {

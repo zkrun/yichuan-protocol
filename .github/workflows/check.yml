@@ -265,6 +265,9 @@ jobs:
       - name: Run ./check
         run: ./check
 
+      - name: Install and pair on this machine
+        run: .github/scripts/up-smoke-macos.sh target/debug/ych
+
       - name: Save cargo cache
         if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2

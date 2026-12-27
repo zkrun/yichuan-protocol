@@ -1,4 +1,4 @@
-//! Host-local `ych clients` and `ych revoke`, and `ych uninstall` on Linux.
+//! Host-local `ych clients` and `ych revoke`, and `ych uninstall` on Linux and macOS.
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -78,10 +78,14 @@ pub(super) fn revoke(cli: &super::Cli, daemon_config: Option<&Path>, who: &str) 
     Ok(0)
 }
 
-/// Undo `ych up` or `ych enroll` on this host.
 #[cfg(target_os = "linux")]
+const SERVICE: &str = "/etc/systemd/system/ychd.service";
+#[cfg(target_os = "macos")]
+use super::pairing::macos::PLIST as SERVICE;
+
+/// Undo `ych up` or `ych enroll` on this host.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) fn uninstall(cli: &super::Cli, purge: bool) -> Result<u8> {
-    const UNIT: &str = "/etc/systemd/system/ychd.service";
     ensure!(
         ych_platform::shim::sudo::effective_uid() != 0 || std::env::var_os("SUDO_USER").is_none(),
         "run ych uninstall without sudo, as the account of the daemon; it calls sudo itself"
@@ -90,15 +94,23 @@ pub(super) fn uninstall(cli: &super::Cli, purge: bool) -> Result<u8> {
     let (binary, config) = (dir.join("ych"), dir.join("daemon.toml"));
 
     // Everything that may refuse comes first.
-    let unit = match std::fs::read_to_string(UNIT) {
+    let unit = match std::fs::read_to_string(SERVICE) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e).with_context(|| format!("read {UNIT}")),
+        Err(e) => return Err(e).with_context(|| format!("read {SERVICE}")),
     };
-    let start = format!("ExecStart={} daemon {}", binary.display(), config.display());
+    #[cfg(target_os = "linux")]
+    let ours = |text: &str| {
+        let start = format!("ExecStart={} daemon {}", binary.display(), config.display());
+        text.lines().any(|l| l.trim() == start)
+    };
+    #[cfg(target_os = "macos")]
+    let ours = |text: &str| super::pairing::macos::runs_daemon_of(text, &dir);
     ensure!(
-        unit.as_deref().is_none_or(|text| text.lines().any(|l| l.trim() == start)),
-        "{UNIT} does not run the daemon of this account ({start}); nothing was changed"
+        unit.as_deref().is_none_or(ours),
+        "{SERVICE} does not run {} with {}; nothing was changed",
+        binary.display(),
+        config.display()
     );
     let state = dir.join("state");
     if purge && config.exists() {
@@ -115,10 +127,15 @@ pub(super) fn uninstall(cli: &super::Cli, purge: bool) -> Result<u8> {
         if !cli.json {
             eprintln!("Removing the service; sudo may ask for your password.");
         }
-        sudo(&["systemctl", "disable", "--now", "ychd.service"])?;
-        sudo(&["rm", "-f", UNIT])?;
-        sudo(&["systemctl", "daemon-reload"])?;
-        drop_selinux_rule(&binary);
+        #[cfg(target_os = "linux")]
+        {
+            sudo(&["systemctl", "disable", "--now", "ychd.service"])?;
+            sudo(&["rm", "-f", SERVICE])?;
+            sudo(&["systemctl", "daemon-reload"])?;
+            drop_selinux_rule(&binary);
+        }
+        #[cfg(target_os = "macos")]
+        super::pairing::macos::remove_service(&binary)?;
     }
     let mut files = vec![binary];
     if purge {
@@ -129,7 +146,7 @@ pub(super) fn uninstall(cli: &super::Cli, purge: bool) -> Result<u8> {
         }
         let names = ["host.key.pem", "host.cert.pem", "authorized_clients", "tokens", "daemon.toml.before-enroll"];
         files.extend(names.map(|n| dir.join(n)));
-        files.extend([dir.join(".enroll.lock"), config]);
+        files.extend([dir.join(".enroll.lock"), dir.join(".up-unfinished"), config]);
     }
     for file in files {
         remove(&file)?;
@@ -153,7 +170,7 @@ pub(super) fn uninstall(cli: &super::Cli, purge: bool) -> Result<u8> {
     Ok(0)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn remove(file: &Path) -> Result<()> {
     match std::fs::remove_file(file) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
