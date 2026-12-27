@@ -112,6 +112,8 @@ A protocol change = `spec/spec.md` + `ych-proto` types + a conformance test,
   run also has a `windows` job (windows-latest, Git Bash, the same `./check`); tests
   that cannot run on Windows are marked `unix-only` or with the W card responsible
   for them, and the Windows result is in the `<!-- ych-check-windows -->` comment.
+  The `macos` job (macos-15, the same `./check`) must pass too; tests that need `/proc`
+  or tmux are marked `linux-only`.
   Get the full `./check` from Linux: once W0-05 is merged, CI
   runs it on every PR. The merge gate is that run's conclusion (Actions API); the
   comment `<!-- ych-check -->` it keeps (tested commit, passed / failed / ignored per

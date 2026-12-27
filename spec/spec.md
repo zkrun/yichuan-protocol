@@ -1103,6 +1103,22 @@ creates no job. `pty` with `stdin` or `keep_background` is `400 bad_request`.
   program wrote is in the log once the job is final. Jobs survive daemon
   restarts as other jobs do.
 
+### 12.13 macOS profile (ADR-0025)
+
+macOS 13 or later. The rest of this specification applies as on Linux,
+with these differences:
+
+- A process start time is the wall-clock time in microseconds that the
+  kernel recorded at fork; `child_start` and `shim_start` hold it.
+- `stdin_pipe` is offered, `pty` is not: `501 unsupported_feature` with
+  `detail: {feature: "pty", reason: "platform"}`. Item 4 (b) of
+  `awaiting_input`, the probe, has no result (§12.10).
+- The environment captured for a new session is that of the account's
+  login shell: zsh, or bash if `SHELL` names it.
+- `host.info`: `failed_units` and `errors` are always empty, each with a
+  note. `available` memory is free, speculative and inactive pages.
+  Volumes under `/System/` are left out of `disks`.
+
 ## 13. Output
 
 ### 13.1 Cursors

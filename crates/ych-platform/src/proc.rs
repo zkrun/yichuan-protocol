@@ -4,6 +4,7 @@
 //! the process start time (Linux: field 22 of `/proc/<pid>/stat`;
 //! macOS: libproc, see `proc/macos.rs`).
 
+#[cfg(not(target_os = "macos"))]
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]

@@ -169,7 +169,8 @@ fn host_info_partial_ok() -> R {
     assert!(!notes.is_empty(), "missing systemd/journalctl must add notes: {res}");
     let notes: Vec<&str> = notes.iter().filter_map(serde_json::Value::as_str).collect();
     assert!(notes.iter().any(|note| note.contains("failed_units")), "no note for failed_units: {res}");
-    assert!(notes.iter().any(|note| note.contains("journal")), "no note for journal errors: {res}");
+    let missing = if cfg!(target_os = "macos") { "errors" } else { "journal" };
+    assert!(notes.iter().any(|note| note.contains(missing)), "no note for log errors: {res}");
     assert!(res["host"].is_string());
     assert!(res["os"].is_object());
     assert_eq!(
@@ -177,6 +178,26 @@ fn host_info_partial_ok() -> R {
         serde_json::json!(ych_proto::machine::INFO_UNTRUSTED),
         "untrusted must equal INFO_UNTRUSTED"
     );
+    Ok(())
+}
+
+/// ADR-0025: the fields that macOS does have hold real values, and the
+/// daemon finds itself among the listeners.
+#[cfg(target_os = "macos")]
+#[test]
+fn host_info_on_macos() -> R {
+    let h = Harness::start()?;
+    let res = h.call("host.info", &serde_json::json!({ "max_items": 500, "budget": 65536 }))?;
+    assert!(err_code(&res).is_none(), "{res}");
+    assert!(res["os"]["name"].as_str().is_some_and(|n| n.starts_with("macOS 1")), "{res}");
+    for value in [&res["uptime_s"], &res["cpus"], &res["mem"]["total"], &res["mem"]["available"]] {
+        assert!(value.as_u64().is_some_and(|v| v > 0), "{res}");
+    }
+    let root = res["disks"]["items"].as_array().into_iter().flatten().find(|d| d["mount"] == "/").ok_or("no /")?;
+    assert!(root["size"].as_u64() > root["avail"].as_u64() && root["avail"].as_u64() > Some(0), "{res}");
+    let own = res["listeners"]["items"].as_array().into_iter().flatten().find(|l| l["port"] == h.port);
+    let own = own.ok_or_else(|| format!("the daemon's port is not listed: {res}"))?;
+    assert!(own["process"].as_str().is_some_and(|p| p.starts_with("ych")) && own["pid"].is_u64(), "{own}");
     Ok(())
 }
 

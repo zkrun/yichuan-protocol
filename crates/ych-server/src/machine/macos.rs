@@ -139,11 +139,11 @@ fn collect_disks(notes: &mut Vec<String>, deadline: Instant) -> Vec<DiskInfo> {
 }
 
 /// Mount point and file system of `/dev/disk3s1s1 on / (apfs, sealed, …)`.
-/// The volumes under /System/Volumes share the space of `/`.
+/// The volumes under /System belong to macOS and mostly share the space of `/`.
 fn parse_mount(line: &str) -> Option<(&str, &str)> {
     let (device, rest) = line.split_once(" on ")?;
     let (mount, options) = rest.rsplit_once(" (")?;
-    if !device.starts_with("/dev/") || mount.starts_with("/System/Volumes/") {
+    if !device.starts_with("/dev/") || mount.starts_with("/System/") {
         return None;
     }
     Some((mount, options.split([',', ')']).next()?))

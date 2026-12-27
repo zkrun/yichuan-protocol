@@ -74,7 +74,8 @@ impl JobStore {
         #[cfg(not(target_os = "linux"))]
         {
             let _ = size;
-            Err(unsupported("tmux"))
+            // Installing tmux would not help on macOS (spec §12.13).
+            Err(unsupported(if cfg!(target_os = "macos") { "platform" } else { "tmux" }))
         }
     }
 

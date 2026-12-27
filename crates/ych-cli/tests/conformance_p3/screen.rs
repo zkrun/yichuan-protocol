@@ -162,7 +162,7 @@ fn find_in_path(name: &str) -> Res<PathBuf> {
 
 /// §12.11: `printf 'hello\\nworld'; read x` in a 40x10 terminal → `text` `hello\nworld`, `cursor {x: 5, y: 1}`, `cols` 40, `rows` 10, `alt_screen` false, `final` false, `untrusted: [text]`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn screen_text_and_cursor() -> R {
     let h = Harness::start()?;
     let job = start_pty(&h, "printf 'hello\\nworld'; read x", 40, 10)?;
@@ -189,7 +189,7 @@ fn screen_text_and_cursor() -> R {
 
 /// §12.11: 100 numbered lines in a 10-row terminal with `history: 50` → the 50 lines above the screen, then the visible rows; `history` above 2000 is `400`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn history_lines() -> R {
     let h = Harness::start()?;
     let script = "i=1; while [ $i -le 100 ]; do printf 'line %d\\n' $i; i=$((i+1)); done; read x";
@@ -221,7 +221,7 @@ fn history_lines() -> R {
 
 /// §12.11: with a small `budget` whole lines are dropped from the top, `truncated` true, `text` ≤ budget bytes; a single long line is cut at the end with `…` and still ≤ budget (rule = `ych_text::screen::fit`); `budget` 63 and 65537 are `400`, 64 is accepted.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn budget_drops_top_lines() -> R {
     let h = Harness::start()?;
     let script = "i=1; while [ $i -le 6 ]; do printf 'row-%d-xxxx\\n' $i; i=$((i+1)); done; read x";
@@ -268,7 +268,7 @@ fn budget_drops_top_lines() -> R {
 
 /// §12.11: a `ghp_…` token and a registered secret on the screen are masked before the budget applies (rows masked by `ych_text::screen::mask_rows`).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn screen_is_masked() -> R {
     let h = Harness::start()?;
     let token = "ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6";
@@ -301,7 +301,7 @@ fn screen_is_masked() -> R {
 
 /// §12.11: after `printf '\\033[?1049h'` the result has `alt_screen` true.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn alternate_screen() -> R {
     let h = Harness::start()?;
     let job = start_pty(&h, "printf '\\033[?1049h'; read x", 80, 10)?;
@@ -316,7 +316,7 @@ fn alternate_screen() -> R {
 
 /// §12.11: after the job ends `job.screen` answers from the saved copy with `final: true` and the last screen; a final job without a copy is `404 not_found` reason `screen`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn final_copy_after_exit() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -357,7 +357,7 @@ fn final_copy_after_exit() -> R {
 /// `L1`..`L40` would be masked as `[REDACTED:partial]` by the conservative
 /// `top_cut` rule of PR #70 (ruled won't-fix in PR #71).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn final_copy_honours_history() -> R {
     let h = Harness::start()?;
     let script = "i=1; while [ $i -le 40 ]; do printf 'L%d row\\n' $i; i=$((i+1)); done; exit 0";
@@ -394,7 +394,7 @@ fn final_copy_honours_history() -> R {
 
 /// §12.11: a pipe or null-stdin job is `400 bad_request` reason `not_pty`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn not_pty_refused() -> R {
     let h = Harness::start()?;
     for (label, args) in [
@@ -413,7 +413,7 @@ fn not_pty_refused() -> R {
 
 /// C2 part: `job.screen` works for a running terminal job after a daemon restart.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn screen_after_daemon_restart() -> R {
     let mut h = Harness::start()?;
     let job = start_pty(&h, "printf 'before-restart\\n'; read x", 80, 10)?;
@@ -435,7 +435,7 @@ fn screen_after_daemon_restart() -> R {
 
 /// §12.10 3(a) for terminals: `printf 'Name? '; read x` in a terminal becomes `awaiting_input` within 2 s with `kind: line`, `text: 'Name?'`; `{line: zk}` finishes it.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn terminal_prompt_from_cursor_row() -> R {
     let h = Harness::start()?;
     let marker = h.work("name-prompt-ready");
@@ -478,7 +478,7 @@ fn terminal_prompt_from_cursor_row() -> R {
 
 /// `ych screen t <job>` prints the screen inside an untrusted fence with size and cursor; `--json` prints the raw result.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn cli_screen_prints_fenced_text() -> R {
     let h = Harness::start()?;
     let job = start_pty(&h, "printf 'hello-cli\\n'; read x", 40, 10)?;
@@ -521,7 +521,7 @@ fn cli_screen_prints_fenced_text() -> R {
 
 /// §12.11 + §14 wrapped echo: a 20-column terminal running `cat` gets `{secret}` with a 30-character value (terminal echo on, so it wraps): no 6-character piece of the value appears in `screen.json`, the live `job.screen` text (`history` 0 and 2000), or `prompt.text` of a following `printf 'Next: '` prompt.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn wrapped_secret_masked_everywhere() -> R {
     let h = Harness::start()?;
     let value = "Ab3dEf7hIj9kLm2nOp5Qr8St1UvWx6";
@@ -565,7 +565,7 @@ fn wrapped_secret_masked_everywhere() -> R {
 
 /// §12.10 + §12.11 bound: with a daemon `PATH` whose `tmux` wrapper sleeps 1 s before `capture-pane`, `job.wait {wait_ms: 500}` on a terminal job returns within 1.2 s (the capture is abandoned), and `job.screen` answers within 2.5 s or fails with `500`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn slow_capture_is_bounded() -> R {
     let real_tmux = find_in_path("tmux")?;
     let extra = tempfile::tempdir()?;
@@ -606,7 +606,7 @@ fn slow_capture_is_bounded() -> R {
 
 /// §12.11 "Context" (scroll boundary, PR #48 review 3): in a 20x5 terminal a job prints a registered 30-character value (two rows), then enough lines that its first row has scrolled into history while its second row is the top visible row (check with `history: 1` that both rows are there, masked); then `job.screen {history: 0}` contains no 6-character piece of the value, and neither does `prompt.text` of a following `printf 'Next: '` prompt (which looks only at the visible rows).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn value_split_by_scrolling_is_masked() -> R {
     let h = Harness::start()?;
     let value = "Ab3dEf7hIj9kLm2nOp5Qr8St-UvWx6";

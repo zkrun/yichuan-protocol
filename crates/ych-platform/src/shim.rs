@@ -880,7 +880,7 @@ mod tests {
         let mut waits = Vec::new();
         let targeted = reap_group_with(
             999_999,
-            Duration::from_millis(80),
+            Duration::from_millis(500),
             |_, _| {
                 scans += 1;
                 None

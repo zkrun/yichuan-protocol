@@ -219,7 +219,7 @@ fn job_entries(h: &Harness) -> Res<Vec<String>> {
 
 /// §12.12: `sh -c 'tty; stty size'` with `pty {cols: 100, rows: 30}` prints a `/dev/pts/` path and `30 100`; exit 0; `stderr_bytes` 0; `input.mode` is `pty`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn runs_in_a_terminal_of_the_given_size() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -239,7 +239,7 @@ fn runs_in_a_terminal_of_the_given_size() -> R {
 
 /// §12.12: "runs the program in a terminal of that size", at both ends of the allowed range (20x5 and 500x200).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn terminal_size_limits() -> R {
     let h = Harness::start()?;
     for (cols, rows) in [(20, 5), (500, 200)] {
@@ -258,7 +258,7 @@ fn terminal_size_limits() -> R {
 
 /// §12.12 `exit`: `exit 7` → `exited` code 7; `kill -TERM $$` → `killed` with signal `TERM`; `job.signal TERM` on `sleep 100` → `killed` with `TERM` (the gate is not signalled and records it; tmux 3.2 does not report signals).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn exit_status_code_and_signal() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -293,7 +293,7 @@ fn exit_status_code_and_signal() -> R {
 /// §12.9 on a terminal: `{line: hi}` into `read x; echo got:$x` gives `got:hi`; `{key: C-c}` into `sleep 30` ends it `killed` with `INT`; `{eof}` is `400 not_pipe`.
 /// §12.12: `{text}` through `load-buffer -` + `paste-buffer -d -r` sends text starting with `-` and a raw LF byte intact.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn input_line_text_and_keys() -> R {
     let h = Harness::start()?;
     let job = start_pty(&h, "read x; echo got:$x", 80, 10)?;
@@ -336,7 +336,7 @@ fn input_line_text_and_keys() -> R {
 
 /// §12.9 + §14: a `{secret}` typed into `cat` (terminal echo on) appears only as `[REDACTED:…]` in the output.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn echoed_secret_is_masked() -> R {
     let h = Harness::start()?;
     let value = "T3stS3cretV4lue-8xk2m9";
@@ -356,7 +356,7 @@ fn echoed_secret_is_masked() -> R {
 
 /// C2 part, §12.12: after a daemon restart a running terminal job still accepts `job.input` and finishes with its real exit code.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn survives_daemon_restart() -> R {
     let mut h = Harness::start()?;
     let job = start_pty(&h, "read x; echo done:$x; exit 4", 80, 10)?;
@@ -374,7 +374,7 @@ fn survives_daemon_restart() -> R {
 
 /// §12.12: `job.signal KILL` also ends a process the program put into another process group of the terminal's session (`set -m; sleep 100 & echo $! > pid; wait`).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn signals_reach_the_whole_session() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("whole-session-pid");
@@ -396,7 +396,7 @@ fn signals_reach_the_whole_session() -> R {
 
 /// §12.12 + §12 `timeout_ms`: a terminal job past its timeout is `timed_out` (not `killed`), and no process of its session survives (checked by pid).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn timeout_ends_the_session() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("timeout-pid");
@@ -423,7 +423,7 @@ fn timeout_ends_the_session() -> R {
 
 /// §12.12 terminal gone: the program starts a member that ignores HUP (`(trap '' HUP; exec sleep 100) & echo $! > pid; sleep 100`); the test runs `tmux -S <socket> kill-server`: within 10 s the job is `killed` with signal `HUP` and the `pid` process no longer runs.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn terminal_gone_is_killed_hup() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("terminal-gone-pid");
@@ -450,7 +450,7 @@ fn terminal_gone_is_killed_hup() -> R {
 
 /// §12.11, §12.12: after the job is final, `screen.json` exists and the tmux socket no longer accepts commands.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn final_screen_saved_and_server_stopped() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -476,7 +476,7 @@ fn final_screen_saved_and_server_stopped() -> R {
 
 /// §12.12: a daemon whose `PATH` has no tmux (or only a `tmux 3.1`) answers `501 unsupported_feature` with `detail {feature: pty, reason: tmux}` and creates no job: `<state>/jobs` has no new entry and the next job gets the id it would have had; `hello.features` lacks `pty`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn tmux_missing_is_unsupported() -> R {
     for version in [None, Some("3.1")] {
         let bin = tempfile::tempdir()?;
@@ -509,7 +509,7 @@ fn tmux_missing_is_unsupported() -> R {
 
 /// §12.9: with tmux ≥ 3.2 `hello.features` contains `pty`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn hello_lists_pty() -> R {
     let h = Harness::start()?;
     let hello = h.call("hello", &json!({}))?;
@@ -521,7 +521,7 @@ fn hello_lists_pty() -> R {
 
 /// §12.9: a `{secret}`, `{text}` and `{line}` typed into a terminal never appear in the argv or environment of any tmux command: the daemon's `PATH` starts with a wrapper `tmux` that appends its argv and environment to a log and then execs the real tmux (stdin passed through); the secret value and the text are absent from the log, the program still receives them.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn typed_text_never_in_tmux_argv_or_env() -> R {
     let real_tmux = find_in_path("tmux")?;
     let extra = tempfile::tempdir()?;
@@ -580,7 +580,7 @@ fn typed_text_never_in_tmux_argv_or_env() -> R {
 
 /// §12.12 end of job: `printf 'last-%s\n' $i; exit 0` run 5 times: every final job's output ends with its `last-…` line (the FIFO is drained to EOF before `exit.json`).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn last_output_is_logged_before_final() -> R {
     let h = Harness::start()?;
     for i in 0..5 {
@@ -601,7 +601,7 @@ fn last_output_is_logged_before_final() -> R {
 
 /// §12.2 + §12.12: `sleep 100 & echo $! > pid; exit 0` — once the job is final that pid no longer runs.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn background_reaped_after_exit() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("background-pid");
@@ -619,7 +619,7 @@ fn background_reaped_after_exit() -> R {
 
 /// §12.11 + §12.12: the copy saved at the end masks registered secrets (`screen.json` on disk does not contain the value).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn saved_screen_masks_secrets() -> R {
     let h = Harness::start()?;
     let value = "T3stS3cretV4lue-8xk2m9";
@@ -652,7 +652,7 @@ fn saved_screen_masks_secrets() -> R {
 
 /// §12.12 gate gone: a job running `sleep 100` plus a HUP-ignoring member started at least 2 s earlier (so the shim's 1 s checks pinned it as an anchor); `kill -KILL <gate pid>` (from `pid.json`): within 10 s the job is `killed` with `HUP`, every session member is gone, and `exit.json` has no `output_incomplete`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn gate_killed_cleans_up_session() -> R {
     let h = Harness::start()?;
     let member_file = h.work("gate-killed-member-pid");
@@ -691,7 +691,7 @@ fn gate_killed_cleans_up_session() -> R {
 
 /// §12.11 "Context" + §12.12 `history-limit`: a 20-column job prints a registered 30-character value (two rows), then exactly enough lines that its first row is the row just above the 2000 saved history rows and its second row is the oldest saved row (use `#{history_size}` to place it), then exits 0: `screen.json` has 2000 history rows plus the visible ones, and no 6-character piece of the value appears in it.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn saved_screen_masks_value_cut_by_the_history_window() -> R {
     let h = Harness::start()?;
     let value = "Qw3rTy5uIo7pAs9dFg1hJk2lZxC4vB";
@@ -732,7 +732,7 @@ fn saved_screen_masks_value_cut_by_the_history_window() -> R {
 
 /// §12.12 "Session identity": the gate does not exit before the cleanup — for `(trap '' TERM HUP; exec sleep 100) & exit 0` the gate's pid (from `pid.json`) stays in `/proc` with its start time until that member is gone, `pty.release` appears only after the member is gone, and the gate has exited when the job is final.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn gate_held_until_cleanup() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("gate-held-member-pid");
@@ -781,7 +781,7 @@ fn gate_held_until_cleanup() -> R {
 /// absolute-path program still logs all of its output: the pipe forwarder
 /// is `ych pty-pipe` by absolute path, not `cat` from the job's PATH.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn path_without_cat_still_logs() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -809,7 +809,7 @@ fn path_without_cat_still_logs() -> R {
 /// the last line `TAIL-END` is in the log, all bytes are present, and
 /// `exit.json` has no `output_incomplete`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn tail_output_complete_at_end() -> R {
     let h = Harness::start()?;
     let count = 2_097_152usize;
@@ -842,7 +842,7 @@ fn tail_output_complete_at_end() -> R {
 /// trailing backslash reach the program unchanged (argv does not pass
 /// through tmux's command parser).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn args_with_semicolons_reach_program() -> R {
     let h = Harness::start()?;
     let r = h.call(
@@ -869,7 +869,7 @@ fn args_with_semicolons_reach_program() -> R {
 /// job yields the same environment except `TERM`; the pty job has no
 /// `TMUX` or `TMUX_PANE`.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn env_is_the_job_env_plus_term() -> R {
     use std::collections::BTreeMap;
 
@@ -916,7 +916,7 @@ fn env_is_the_job_env_plus_term() -> R {
 /// ignores TERM and HUP: timed out, final between 5.5 s and 8.5 s after
 /// start (KILL 5 s after the timeout TERM), and the member is gone.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn timeout_kills_term_ignoring_member_on_time() -> R {
     let h = Harness::start()?;
     let pid_file = h.work("timeout-ignoring-pid");
@@ -949,7 +949,7 @@ fn timeout_kills_term_ignoring_member_on_time() -> R {
 /// saved `screen.json` contains no 6-character piece of the value without
 /// spaces (CI has tmux 3.4, which captures with `-T`).
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: tmux terminal jobs")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: tmux terminal jobs")]
 fn saved_screen_masks_value_with_spaces_at_wrap() -> R {
     let h = Harness::start()?;
     let value = "Ab3dEf7hIj9kLm2nOp  Qr5tUv8wXy";
@@ -971,5 +971,20 @@ fn saved_screen_masks_value_with_spaces_at_wrap() -> R {
         !contains_piece_without_spaces(&text, value),
         "saved screen contains a 6-character piece of the wrapped value: {text}"
     );
+    Ok(())
+}
+
+/// §12.13: macOS does not offer terminal jobs, and says that tmux is not the
+/// reason; no job is created.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_refuses_terminal_jobs() -> R {
+    let h = Harness::start()?;
+    let hello = h.call("hello", &json!({}))?;
+    assert!(!hello["features"].as_array().ok_or("features")?.contains(&json!("pty")), "{hello}");
+    let refused = h.call("exec", &json!({ "sh": "true", "pty": {} }))?;
+    assert_eq!(err_code(&refused), Some("unsupported_feature"), "{refused}");
+    assert_eq!(refused["error"]["detail"], json!({ "feature": "pty", "reason": "platform" }), "{refused}");
+    assert!(job_entries(&h)?.is_empty());
     Ok(())
 }

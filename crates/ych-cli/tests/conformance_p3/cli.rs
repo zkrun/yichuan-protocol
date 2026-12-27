@@ -199,7 +199,7 @@ fn in_answers_a_prompt() -> R {
 
 /// `ych in --secret NAME`, `--key Enter --key C-c` (terminal), `--raw`, `--eof` build the items in the documented order; `--raw` without TEXT is a usage error.
 #[test]
-#[cfg_attr(windows, ignore = "unix-only: P3-07 CLI needs the POSIX shim and tmux")]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux-only: P3-07 CLI with tmux")]
 fn in_secret_keys_and_eof() -> R {
     let h = Harness::start()?;
     let no_view = json!({ "mode": "none" });
@@ -396,6 +396,9 @@ fn stdin_file_and_pty_flags() -> R {
     assert_eq!(after["jobs"], before["jobs"], "the bad file still sent a request: {after}");
 
     // Spec §12.12: `--pty 100x30` sets the terminal size.
+    if cfg!(not(target_os = "linux")) {
+        return Ok(());
+    }
     let out = h.ych(&["x", "t", "--pty", "100x30", "--", "stty", "size"], None)?;
     let text = stdout(&out);
     assert_eq!(code(&out), 0, "{text} / {}", stderr(&out));
