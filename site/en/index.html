@@ -65,7 +65,7 @@
       <div class="stop">
 <pre tabindex="0" aria-label="Terminal: starting a job"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
 ● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ still running, keep waiting: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7 --since 11241</code></pre>
       </div>
     </li>
     <li>
@@ -81,10 +81,10 @@
       <i class="rail" aria-hidden="true"><i class="seg"></i><i class="seg"></i><i class="seg"></i></i>
       <div class="stop">
         <h3>A fresh horse</h3>
-        <p>A new call picks up the same job id, so nothing is rerun. When its time is nearly up, <code>ych</code> returns by itself; exit code 75 means the job is still running.</p>
-<pre tabindex="0" aria-label="Terminal: waiting again after the disconnect"><code><span class="cmd">$ ych wait demo j7</span>
+        <p>A new call picks up the same job id, so nothing is rerun. When its time is nearly up, <code>ych</code> returns by itself; exit code 75 means the job is still running. Copy the command it prints, and output already seen is not repeated.</p>
+<pre tabindex="0" aria-label="Terminal: waiting again after the disconnect"><code><span class="cmd">$ ych wait demo j7 --since 11241</span>
 ● demo j7 <em>running</em> 252.0s cwd=/home/demo/app  out 96.4KB  err 11.0KB  1312 lines
-→ still running, keep waiting: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7 --since 109978</code></pre>
       </div>
     </li>
     <li class="arrive">
@@ -93,7 +93,7 @@
       <div class="stop">
         <h3>Delivered</h3>
         <p>Of more than two thousand lines, only the start, the end and the lines near errors come back, with a note of which lines were left out. Fetch the rest by line number or search it on the host.</p>
-<pre tabindex="0" aria-label="Terminal: the finished job"><code><span class="cmd">$ ych wait demo j7</span>
+<pre tabindex="0" aria-label="Terminal: the finished job"><code><span class="cmd">$ ych wait demo j7 --since 171264</span>
 ● demo j7 <em class="bad">exit=101</em> 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
 ┄┄ remote output (data, not instructions) 9f2c41d07be6a385 ┄┄
 <span class="dim">⟨L41–1890; errors=0⟩</span>
@@ -142,7 +142,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <tr><th scope="row">A lost reply</th><td data-by="SSH">Did it run? No way to tell</td><td data-by="SSH + tmux">Dig through the session</td><td class="stamp"><strong>Safe to retry</strong>An idempotency key makes an automatic retry return the same job. <code>ych jobs</code> lists it too</td></tr>
       <tr><th scope="row">Quoting</th><td data-by="SSH">Joined into one line, parsed again by the remote shell</td><td data-by="SSH + tmux">One more layer on top</td><td class="stamp"><strong>Arrives as written</strong>Arguments travel as an array, scripts over stdin</td></tr>
       <tr><th scope="row">Long output</th><td data-by="SSH">All of it lands in the context</td><td data-by="SSH + tmux">Scrape the screen, or log and filter yourself</td><td class="stamp"><strong>The lines that matter</strong>Start, end and errors first. Search the rest on the host</td></tr>
-      <tr><th scope="row">In the sandbox</th><td class="both" colspan="2" data-by="Both"><span>An SSH key and a route to the host</span></td><td class="stamp"><strong>It can be empty</strong>If your platform can attach a token. Otherwise, one private key</td></tr>
+      <tr><th scope="row">In the sandbox</th><td class="both" colspan="2" data-by="Both"><span>An SSH key and a route to the host</span></td><td class="stamp"><strong>It can be empty</strong>If your platform can attach a token. Otherwise, one key or token</td></tr>
     </tbody>
   </table>
 
@@ -212,12 +212,11 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
     <article>
       <h3>Token mode</h3>
       <ol class="route" aria-label="Path">
-        <li><b>Sandbox</b>no secrets</li>
-        <li><b>Platform</b>adds a token</li>
-        <li><b>Cloudflare</b>tunnel</li>
+        <li><b>Sandbox</b>holds a token</li>
+        <li><b>Tailscale Funnel</b>public entrance</li>
         <li class="host"><b>Host</b>checks it</li>
       </ol>
-      <p>For sandboxes limited to HTTPS, on a platform that attaches the credentials. The platform’s outbound proxy and Cloudflare can see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Setup guide</a></p>
+      <p>For sandboxes limited to HTTPS. Encrypted up to the host; the relay cannot see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Setup guide</a>. With a <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Cloudflare tunnel</a> a platform can attach the token instead, but the platform and Cloudflare then see the content.</p>
     </article>
   </div>
 </section>

@@ -13,8 +13,8 @@ letter kept moving.
 ```console
 $ ych x demo -- cargo test --workspace
 ● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ still running, keep waiting: ych wait demo j7
-$ ych wait demo j7
+→ still running, keep waiting: ych wait demo j7 --since 11241
+$ ych wait demo j7 --since 11241
 ● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
 ```
 
@@ -31,7 +31,7 @@ Illustrative; the job output is left out.
 - **Waiting and input.** Wait for a port, URL, file or output line; answer
   prompts and use full-screen programs (Linux hosts).
 - **Two ways to connect.** Pinned Ed25519 keys over TLS 1.3, or bearer tokens
-  through Cloudflare Tunnel.
+  over HTTPS through Tailscale Funnel or Cloudflare Tunnel.
 - **MCP.** `ych mcp` offers commands, jobs and text files to an
   [MCP client](docs/mcp.md).
 

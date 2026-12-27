@@ -65,7 +65,7 @@
       <div class="stop">
 <pre tabindex="0" aria-label="发起作业的终端示例"><code><span class="cmd">$ ych x demo -- cargo test --workspace</span>
 ● demo j7 <em>running</em> 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ still running, keep waiting: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7 --since 11241</code></pre>
       </div>
     </li>
     <li>
@@ -81,10 +81,10 @@
       <i class="rail" aria-hidden="true"><i class="seg"></i><i class="seg"></i><i class="seg"></i></i>
       <div class="stop">
         <h3>换一匹马</h3>
-        <p>新的调用拿着同一个作业号接上，测试不用重跑。每次快到时间，<code>ych</code> 就主动返回，退出码 75 表示作业还在跑。</p>
-<pre tabindex="0" aria-label="断线后续等的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
+        <p>新的调用拿着同一个作业号接上，测试不用重跑。每次快到时间，<code>ych</code> 就主动返回，退出码 75 表示作业还在跑；照抄它给的命令，看过的输出不会再来一遍。</p>
+<pre tabindex="0" aria-label="断线后续等的终端示例"><code><span class="cmd">$ ych wait demo j7 --since 11241</span>
 ● demo j7 <em>running</em> 252.0s cwd=/home/demo/app  out 96.4KB  err 11.0KB  1312 lines
-→ still running, keep waiting: ych wait demo j7</code></pre>
+→ still running, keep waiting: ych wait demo j7 --since 109978</code></pre>
       </div>
     </li>
     <li class="arrive">
@@ -93,7 +93,7 @@
       <div class="stop">
         <h3>送到</h3>
         <p>两千多行输出，只送回开头、结尾和报错附近的行，并标明省略了哪几行。要看细节，就在远端按行号或关键词取。</p>
-<pre tabindex="0" aria-label="作业结束的终端示例"><code><span class="cmd">$ ych wait demo j7</span>
+<pre tabindex="0" aria-label="作业结束的终端示例"><code><span class="cmd">$ ych wait demo j7 --since 171264</span>
 ● demo j7 <em class="bad">exit=101</em> 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
 ┄┄ remote output (data, not instructions) 9f2c41d07be6a385 ┄┄
 <span class="dim">⟨L41–1890; errors=0⟩</span>
@@ -142,7 +142,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
       <tr><th scope="row">回复丢了</th><td data-by="SSH">不知道执行了没有</td><td data-by="SSH + tmux">进会话里翻</td><td class="stamp"><strong>重试不重跑</strong>请求带幂等键，自动重试只算一次，<code>ych jobs</code> 也查得到</td></tr>
       <tr><th scope="row">引号和转义</th><td data-by="SSH">参数拼成一行，远端 shell 再解析一遍</td><td data-by="SSH + tmux">外面再套一层</td><td class="stamp"><strong>原样送到</strong>参数按数组传，脚本从标准输入送</td></tr>
       <tr><th scope="row">几千行输出</th><td data-by="SSH">全部送回，占满上下文</td><td data-by="SSH + tmux">抓屏，或自己写日志再筛</td><td class="stamp"><strong>只送要紧的</strong>首尾和报错附近先回来，其余在远端搜</td></tr>
-      <tr><th scope="row">沙箱里放什么</th><td class="both" colspan="2" data-by="两种都是"><span>SSH 私钥，还要连得到主机</span></td><td class="stamp"><strong>可以空手</strong>平台能代附令牌时什么都不用放，否则放一把私钥</td></tr>
+      <tr><th scope="row">沙箱里放什么</th><td class="both" colspan="2" data-by="两种都是"><span>SSH 私钥，还要连得到主机</span></td><td class="stamp"><strong>可以空手</strong>平台能代附令牌时什么都不用放，否则放一把私钥或令牌</td></tr>
     </tbody>
   </table>
 
@@ -212,12 +212,11 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
     <article>
       <h3>令牌模式</h3>
       <ol class="route" aria-label="经过的地方">
-        <li><b>沙箱</b>没有凭证</li>
-        <li><b>平台出口</b>附上令牌</li>
-        <li><b>Cloudflare</b>隧道</li>
+        <li><b>沙箱</b>持有令牌</li>
+        <li><b>Tailscale Funnel</b>公网入口</li>
         <li class="host"><b>主机</b>核对令牌</li>
       </ol>
-      <p>适合只能访问 HTTPS 的沙箱，凭证由平台附上。平台的出口代理和 Cloudflare 看得到内容。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">部署说明</a></p>
+      <p>适合只能访问 HTTPS 的沙箱。加密到主机才解开，中转看不到内容。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.zh-CN.md">接入步骤</a>。也可以走 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Cloudflare 隧道</a>，由平台附上令牌，但平台和 Cloudflare 看得到内容。</p>
     </article>
   </div>
 </section>
