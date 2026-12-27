@@ -70,8 +70,9 @@ The other rules are grouped by task. Read a section before you first do what it 
 
 - Windows hosts (`hello.host.os` is `windows`): `sh` is PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.1); write PowerShell syntax, and note that only pwsh supports `&&`.
 - Exit codes on Windows hosts: the script's `exit N`; otherwise that of the last native program; otherwise 0. A terminating error that escapes the script is written to stderr and gives 1.
-- On Windows hosts `ych x` can only run `.exe`/`.com` files directly; use `ych sh` for batch files and scripts.
+- On Windows hosts `ych x` can only run `.exe`/`.com` files directly; use `ych sh` for batch files, scripts and built-in commands such as `exit` or `dir`.
 - On Windows hosts `INT`/`HUP` are not delivered and the job keeps running; `TERM` and `KILL` both end the whole job at once.
 - Windows hosts do not support `--pipe` or `--pty` (501), so `ych in` cannot answer prompts; supply input up front with `--stdin FILE`.
 - Windows hosts have no sudo, and the `mode` argument returns 501.
 - On Windows hosts paths are shown as `\\?\C:\…`; you can pass them back unchanged.
+- Put Windows paths in single quotes, such as `ych get 'HOST:C:\work\log.txt' log.txt`: without them your own shell removes the backslashes, and the file ends up under another name. In a heredoc with `'EOF'` they are safe.

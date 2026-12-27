@@ -70,8 +70,9 @@ ych jobs HOST                         # 结果不明：先来这里查
 
 - Windows 主机（`hello.host.os` 为 `windows` 时）：`sh` 是 PowerShell（`pwsh` 优先，否则 Windows PowerShell 5.1；写 PowerShell 语法，`&&` 只有 pwsh 支持）。
 - Windows 主机退出码：脚本的 `exit N`；否则最后一个原生程序的退出码；否则 0；逃出脚本的终止错误写 stderr 并给 1。
-- Windows 主机上 `ych x` 只能直接跑 `.exe`/`.com`；批处理和脚本用 `ych sh`。
+- Windows 主机上 `ych x` 只能直接跑 `.exe`/`.com`；批处理、脚本和 `exit`、`dir` 这类内建命令用 `ych sh`。
 - Windows 主机上 `INT`/`HUP` 不投递，作业继续运行；`TERM` 和 `KILL` 都立即结束整个作业。
 - Windows 主机不支持 `--pipe` 和 `--pty`（501），所以不能用 `ych in` 回答提示；输入事先用 `--stdin 文件` 给出。
 - Windows 主机没有 sudo，`mode` 参数返回 501。
 - Windows 主机上路径显示成 `\\?\C:\…`，可以原样传回。
+- Windows 路径要加单引号，如 `ych get 'HOST:C:\work\log.txt' log.txt`：不加的话，你自己的 shell 会吃掉反斜杠，文件就写到别的名字下。写在 `'EOF'` 的 heredoc 里没有这个问题。

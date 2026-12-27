@@ -34,7 +34,7 @@ if (cd other && "$ych" join --here "$code"); then echo "the code worked twice" >
 
 # A public address, here only loopback: the bearer listener is added.
 "$ych" --json up --url http://127.0.0.1:7023 --host-name runner > up3.json 2> up3.err
-if grep -F "does not lead" up3.err; then exit 1; fi
+if grep -F "could not confirm" up3.err; then exit 1; fi
 mkdir sandbox
 (cd sandbox && "$ych" join --here "$(jq -r .code ../up3.json)" && "$ych" x runner -- echo "over https" | grep -F "over https")
 
