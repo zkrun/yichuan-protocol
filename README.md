@@ -58,12 +58,13 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.5.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
-for Linux and Windows (x86_64); other systems build from source.
+Early: version 0.6.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+for Linux, Windows (x86_64) and macOS (Apple silicon); other systems build from source.
 
 | Host | State |
 |---|---|
 | Linux | All of the above |
+| macOS | Experimental, not used on a real Mac yet. No terminal jobs. See [deploy/macos.md](deploy/macos.md) |
 | Windows | Jobs (PowerShell), files and password-free install; no interactive input or terminal jobs. See [deploy/windows.md](deploy/windows.md) |
 
 ## Security
@@ -82,7 +83,7 @@ host.
   [Python example](examples/python/ych_core.py).
 - Deployment: [Tailscale Funnel](deploy/funnel.md),
   [Cloudflare Tunnel](deploy/cloudflare.md), [relay](deploy/relay.md),
-  [Windows](deploy/windows.md).
+  [Windows](deploy/windows.md), [macOS](deploy/macos.md).
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 - Design notes (Chinese): [docs/design/](docs/design/).
 
@@ -103,7 +104,8 @@ what the user has to do, and begin once they agree.
 | Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
 
 - An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.
-- The one command below is for Windows 10/11 (x86_64) and Linux with systemd; macOS is not tested.
+- The one command below is for Windows 10/11 (x86_64), Linux with systemd and macOS 13 or later
+  (Apple silicon). macOS is experimental: read [deploy/macos.md](deploy/macos.md) first.
 - Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
   have no terminal for it, give the command to the user to run. On Windows a window asks for
   administrator rights: tell the user beforehand that they have to click Yes within two minutes.
@@ -111,7 +113,7 @@ what the user has to do, and begin once they agree.
   unchanged, do not use the code yourself and do not send it anywhere else.
 
 Run one command on the host and send the letter it prints to your agent. You need
-administrator rights on Windows, or `sudo` on Linux.
+administrator rights on Windows, or `sudo` on Linux and macOS.
 
 1. **On the host,** logged in as the account the agent's commands shall use.
 
@@ -121,7 +123,7 @@ administrator rights on Windows, or `sudo` on Linux.
    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up
    ```
 
-   Linux:
+   Linux and macOS:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
@@ -129,7 +131,7 @@ administrator rights on Windows, or `sudo` on Linux.
 
    It downloads the latest release, checks it against its checksum, installs `ych` and the
    service, and prints the letter. On Windows it asks once for administrator rights, never
-   for a password, and tries a command before it prints the letter. If something fails, it
+   for a password. On Windows and macOS it tries a command before it prints the letter. If something fails, it
    says what; run the same command again when that is fixed.
    **The agent's machine must be able to connect to the host.** Change the `up` at
    the end to fit your case:
@@ -160,7 +162,7 @@ Afterwards:
   nobody else, revoke the client you do not know.
 - **Update:** run the install script again on the agent's machine; on the host, end
   it with `up --no-code`. Connected agents and running jobs are not affected.
-- **Remove:** on Linux, `ych uninstall`; with `--purge` it also stops all jobs and deletes
+- **Remove:** on Linux and macOS, `ych uninstall`; with `--purge` it also stops all jobs and deletes
   keys and history. For Windows see [deploy/windows.md](deploy/windows.md#卸载).
 
 **If you do not pipe scripts into `sh`:** download the file for your machine and
@@ -179,7 +181,7 @@ irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install
 that directory to your user `PATH` in the Windows settings.
 
 **On other systems:** build with the Rust toolchain. The first build takes a while: run
-it in the background if your tool calls have a time limit. macOS is not tested.
+it in the background if your tool calls have a time limit.
 
 ```sh
 git clone https://github.com/zkrun/yichuan-protocol.git

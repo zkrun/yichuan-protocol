@@ -33,7 +33,7 @@ user this and waits for a yes.
    the port at the end if it is not 443). It stays on after a restart, until you turn it off.
 3. **Print the letter** with that address.
 
-   Linux (this also installs the service, if it is not there yet):
+   Linux and macOS (this also installs the service, if it is not there yet):
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up --url https://NAME.TAILNET.ts.net

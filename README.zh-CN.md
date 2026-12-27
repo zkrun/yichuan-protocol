@@ -50,11 +50,12 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.5.0。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.6.0。Linux、Windows（x86_64）和 macOS（Apple 芯片）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
 | Linux | 以上全部 |
+| macOS | 实验性，还没在真的 Mac 上用过；不支持终端作业。见 [deploy/macos.zh-CN.md](deploy/macos.zh-CN.md) |
 | Windows | 作业（PowerShell）、文件和免密码安装；不支持交互输入和终端作业。见 [deploy/windows.md](deploy/windows.md) |
 
 ## 安全
@@ -69,7 +70,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 - 自己写客户端：[docs/client.md](docs/client.md)（英文，用 `curl` 讲解）和一个很小的
   [Python 示例](examples/python/ych_core.py)。
 - 部署：[Tailscale Funnel](deploy/funnel.zh-CN.md)、[Cloudflare Tunnel](deploy/cloudflare.zh-CN.md)、[中继](deploy/relay.zh-CN.md)、
-  [Windows](deploy/windows.md)。
+  [Windows](deploy/windows.md)、[macOS](deploy/macos.zh-CN.md)。
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。
 - 设计笔记：[docs/design/](docs/design/)。
 
@@ -88,12 +89,13 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 | 不清楚 | 请使用者把这句话发给那个 agent，再把回答拿回来：“你运行命令的机器能装 Tailscale 吗？能访问任意 HTTPS 网址吗？文件会保留到下次对话吗？” |
 
 - 不能运行命令，或访问不了外部网址的 agent，两条路都接不上，直接告诉使用者。
-- 下面这条命令支持 Windows 10/11（x86_64）和带 systemd 的 Linux，macOS 没有测试过。
+- 下面这条命令支持 Windows 10/11（x86_64）、带 systemd 的 Linux，以及 macOS 13 或更新版本（Apple 芯片）。macOS 是
+  实验性的，先看 [deploy/macos.zh-CN.md](deploy/macos.zh-CN.md)。
 - 用平时的账号运行，不要在前面加 `sudo`。`sudo` 要密码而你没有终端可输时，把命令交给使用者运行。
   Windows 会弹出管理员确认窗口：先告诉使用者，要在两分钟内点“是”。
 - 信里的配对码等于这个账号的全部权限：原样交给使用者，不要自己用，也不要发到别处。
 
-在主机上运行一条命令，把它打印的信发给 agent，就这两步。Windows 上要有管理员权限，Linux 上要能用 `sudo`。
+在主机上运行一条命令，把它打印的信发给 agent，就这两步。Windows 上要有管理员权限，Linux 和 macOS 上要能用 `sudo`。
 
 1. **在主机上**，用将来执行命令的那个账号登录，运行：
 
@@ -103,14 +105,14 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up
    ```
 
-   Linux：
+   Linux 和 macOS：
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
    它下载最新版并核对校验值，装好 `ych` 和服务，然后打印信。Windows 上会弹一次管理员确认窗口，不用输入
-   密码，还会先试跑一条命令，跑通了才打印信。没成功的话，它会说明原因；处理好以后再运行同一条命令。
+   密码。在 Windows 和 macOS 上，它会先试跑一条命令，跑通了才打印信。没成功的话，它会说明原因；处理好以后再运行同一条命令。
    **agent 的机器要能连到主机**，按你的情况换掉末尾的 `up`：
 
    | 你的情况 | 末尾写 |
@@ -136,7 +138,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
   用过，而你没给过别人，就在这里撤销不认识的那个。
 - **升级：** agent 的机器上再运行一次安装脚本，主机上把末尾换成 `up --no-code`。已接入的 agent
   和运行中的作业不受影响。
-- **卸载：** Linux 主机上运行 `ych uninstall`；加 `--purge` 会停掉作业，连密钥和历史一起删除。
+- **卸载：** Linux 和 macOS 主机上运行 `ych uninstall`；加 `--purge` 会停掉作业，连密钥和历史一起删除。
   Windows 主机见 [deploy/windows.md](deploy/windows.md#卸载)。
 
 **不想把脚本直接交给 `sh`：** 从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载
@@ -153,7 +155,7 @@ irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install
 这个窗口里已经能用 `ych`。在别处用完整路径 `%LOCALAPPDATA%\Programs\ych\ych.exe`，或者在 Windows 设置里
 把这个目录加进用户的 `PATH`。
 
-**其他系统：** 用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。macOS 没有测试过。
+**其他系统：** 用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。
 
 ```sh
 git clone https://github.com/zkrun/yichuan-protocol.git

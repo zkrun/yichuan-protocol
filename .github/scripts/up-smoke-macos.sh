@@ -3,6 +3,7 @@
 # with real launchd and sudo. Changes the machine: for CI runners only.
 set -euo pipefail
 ych=$(realpath "$1")
+root=$(cd "$(dirname "$0")/../.." && pwd)
 test "${CI:-}" = true || { echo "CI runners only" >&2; exit 1; }
 dir=$HOME/.config/ych
 plist=/Library/LaunchDaemons/io.github.zkrun.ychd.plist
@@ -18,7 +19,18 @@ as() { # CLIENT ARGS...
 }
 code() { jq -r .code "$1"; }
 
-"$ych" --json up --addr 127.0.0.1 --host-name runner > up.json
+# Through install.sh, with this build in place of a release. It must refuse a
+# file that does not match SHA256SUMS.
+release=$(mktemp -d)
+asset=ych-macos-aarch64
+cp "$ych" "$release/$asset"
+export YCH_DOWNLOAD_BASE="file://$release" YCH_BIN_DIR="$release/bin"
+echo "$(printf 0%.0s $(seq 64))  $asset" > "$release/SHA256SUMS"
+if sh "$root/deploy/install.sh"; then echo "installed a file with a wrong checksum" >&2; exit 1; fi
+test ! -e "$release/bin/ych"
+(cd "$release" && shasum -a 256 "$asset" > SHA256SUMS)
+sh -s -- --json up --addr 127.0.0.1 --host-name runner < "$root/deploy/install.sh" > up.json
+cmp "$ych" "$release/bin/ych"
 as one join --here "$(code up.json)"
 as one x runner -- id -un | grep -Fx "$(id -un)"
 if as two join --here "$(code up.json)"; then echo "a code worked twice" >&2; exit 1; fi

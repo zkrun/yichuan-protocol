@@ -66,13 +66,16 @@ The other rules are grouped by task. Read a section before you first do what it 
 - To wait for a port, a URL or a line of output, use `ych wait HOST --port 127.0.0.1:8080`, `ych wait HOST --url http://127.0.0.1:8080/` or `ych wait HOST JOB --until 'PATTERN'`, not a `sleep` loop. It waits about 85 seconds at most and then exits with 75; run the same command again to keep waiting, or add `--timeout SECONDS` to wait less.
 - Start a long-running service (such as an HTTP server) with `ych x HOST --no-wait -- program args...`, which returns the job id at once (exit code 75); wait until it is ready with `ych wait HOST --port` or `--url`, and stop it with `ych kill HOST JOB` when done.
 
+## macOS hosts
+
+- macOS hosts (`hello.host.os` is `macos`) run `sh` scripts in `bash`, usually version 3.2, with the BSD versions of `sed`, `date`, `stat` and others. `--pty` is not supported (501), `--pipe` is.
+- `Operation not permitted` in a folder such as Desktop, Documents or Downloads is the privacy protection of macOS: use another folder, or ask the user to grant access; `sudo` does not help.
+
 ## Windows hosts
 
 - Windows hosts (`hello.host.os` is `windows`): `sh` is PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.1); write PowerShell syntax, and note that only pwsh supports `&&`.
 - Exit codes on Windows hosts: the script's `exit N`; otherwise that of the last native program; otherwise 0. A terminating error that escapes the script is written to stderr and gives 1.
 - On Windows hosts `ych x` can only run `.exe`/`.com` files directly; use `ych sh` for batch files, scripts and built-in commands such as `exit` or `dir`.
 - On Windows hosts `INT`/`HUP` are not delivered and the job keeps running; `TERM` and `KILL` both end the whole job at once.
-- Windows hosts do not support `--pipe` or `--pty` (501), so `ych in` cannot answer prompts; supply input up front with `--stdin FILE`.
-- Windows hosts have no sudo, and the `mode` argument returns 501.
-- On Windows hosts paths are shown as `\\?\C:\…`; you can pass them back unchanged.
-- Put Windows paths in single quotes, such as `ych get 'HOST:C:\work\log.txt' log.txt`: without them your own shell removes the backslashes, and the file ends up under another name. In a heredoc with `'EOF'` they are safe.
+- Windows hosts do not support `--pipe` or `--pty` (501), so `ych in` cannot answer prompts; supply input up front with `--stdin FILE`. They have no sudo, and the `mode` argument returns 501.
+- On Windows hosts paths are shown as `\\?\C:\…`; you can pass them back unchanged. Put Windows paths in single quotes, such as `ych get 'HOST:C:\work\log.txt' log.txt`: without them your own shell removes the backslashes, and the file ends up under another name. In a heredoc with `'EOF'` they are safe.

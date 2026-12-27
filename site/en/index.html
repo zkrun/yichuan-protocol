@@ -209,7 +209,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
         <li><b>Your server</b>passes on ciphertext</li>
         <li class="host"><b>Host</b>knows its fingerprint</li>
       </ol>
-      <p>For two sides that can only connect outwards; needs a server that both can reach. The relay cannot read the content. The host must run Linux for now. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/relay.md">Setup guide</a></p>
+      <p>For two sides that can only connect outwards; needs a server that both can reach. The relay cannot read the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/relay.md">Setup guide</a></p>
     </article>
   </div>
 </section>
@@ -220,7 +220,7 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 <div class="wrap">
   <div class="on-line last-leg">
   <h2>Let your AI set it up</h2>
-  <p class="lead">The host is the computer that your agent will work on, Windows or Linux. No SSH key needed.</p>
+  <p class="lead">The host is the computer that your agent will work on: Windows, Linux or, as an experiment, a Mac. No SSH key needed.</p>
   <ol class="steps">
     <li>Send the message below to the AI on the host. It asks where your agent runs and picks the way to connect.</li>
     <li>It helps you set up the network, installs the service and gives you a letter.</li>
@@ -229,15 +229,15 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <div class="byhand">
     <h3>Send this to the AI on the host</h3>
 <pre class="ask-ai" tabindex="0" aria-label="Message for the AI on the host"><code><span class="cmd">Please set up this computer as a Yichuan host, so that another agent of mine can connect and run commands on it.
-One command does it on Windows and on Linux; the steps are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
+One command does it on Windows, Linux and macOS; the steps are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
 Before you start, ask me where that agent runs, choose the way to connect for me, and guide me step by step.
 Tell me when you need a password or administrator rights; I will confirm that myself.
 At the end, give me the letter that ych prints, word for word. Do not use the code in it yourself.</span></code></pre>
     <p class="tip">No AI on the host? Run one command yourself; the result is the same. On Windows, in PowerShell:</p>
 <pre tabindex="0" aria-label="Commands to run on a Windows host"><code><span class="cmd">$s = 'https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1'
 &amp; ([scriptblock]::Create((irm $s))) up</span></code></pre>
-    <p class="tip">On Linux:</p>
-<pre tabindex="0" aria-label="Commands to run on a Linux host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
+    <p class="tip">On Linux or a Mac:</p>
+<pre tabindex="0" aria-label="Commands to run on a Linux or Mac host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>
   </div>
@@ -246,7 +246,7 @@ curl -fsSL $s | sh -s -- up</span></code></pre>
 <pre class="note" tabindex="0" aria-label="Example of the letter that the host prints"><code>Please connect to my machine "demo" with ych, which runs commands on remote hosts for AI agents: https://github.com/zkrun/yichuan-protocol
 Your machine must be in my tailnet.
 
-1. If `ych guide` does not work, install or update ych (Linux):
+1. If `ych guide` does not work, install or update ych (Linux or macOS):
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh
    On Windows use the commands in https://github.com/zkrun/yichuan-protocol#connect-a-host instead.
 2. Connect. The code works once, for 10 minutes:
@@ -260,10 +260,10 @@ Your machine must be in my tailnet.
     <div class="ready">
       <h3>Have this ready</h3>
       <ul>
-        <li>A host with Windows 10/11 (x86_64) or Linux with systemd, where you have administrator rights or can use <code>sudo</code></li>
+        <li>A host with Windows 10/11 (x86_64), Linux with systemd, or a Mac with Apple silicon, where you have administrator rights or can use <code>sudo</code></li>
         <li>Tailscale on the host; no domain needed. Easiest is to have it on the agent’s machine too. Where that is not possible, <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Tailscale Funnel</a> opens a public entrance</li>
       </ul>
-      <p>Windows hosts run jobs and edit files but take no interactive input yet. Other ways to connect are in the <a href="https://github.com/zkrun/yichuan-protocol#connect-a-host">README</a>.</p>
+      <p>Windows hosts run jobs and edit files but take no interactive input yet. Macs are experimental: <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/macos.md">read this first</a>. Other ways to connect are in the <a href="https://github.com/zkrun/yichuan-protocol#connect-a-host">README</a>.</p>
     </div>
   </div>
   <div class="limits">
