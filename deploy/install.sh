@@ -63,7 +63,9 @@ main() {
     say "$version is in $bin/ych"
     found=$(command -v ych || :)
     if [ -z "$found" ]; then
-        say "$bin is not in PATH; run: export PATH=\"$bin:\$PATH\""
+        say "$bin is not in PATH. Call ych by its full path, which works in every shell:"
+        say "    $bin/ych --help"
+        say "or, in each new shell, first: export PATH=\"$bin:\$PATH\""
     elif [ "$found" != "$bin/ych" ]; then
         say "PATH finds another ych first: $found"
     fi

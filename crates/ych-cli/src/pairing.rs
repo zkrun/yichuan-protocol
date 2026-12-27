@@ -55,7 +55,7 @@ pub(super) struct JoinOptions {
     #[arg(long, value_name = "URL", value_parser = proxy_url)]
     proxy: Option<String>,
     /// Environment variable with the credentials for --proxy, read at every
-    /// run: a proxy URL or USER:PASSWORD. For credentials that change
+    /// run: a proxy URL or a literal USER:PASSWORD. For credentials that change
     #[arg(long, value_name = "NAME", requires = "proxy", value_parser = variable_name)]
     proxy_auth_env: Option<String>,
 }
@@ -541,7 +541,7 @@ pub(super) async fn join(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
     // host may already have, and no other entry uses the same file.
     let token_name = format!("{name}-{}.token", &ych_auth::bearer::hash(&code.secret)[..8]);
     let mut new_token = false;
-    let mut entry = format!("\n[hosts.\"{name}\"]\nurl = \"{}\"\n", code.url);
+    let mut entry = format!("\n{}\nurl = \"{}\"\n", enroll::host_table(&name), code.url);
     if bearer {
         let file = dir.join(&token_name);
         if !file.try_exists()? {
@@ -812,8 +812,13 @@ async fn join_relay(cli: &super::Cli, opts: &JoinOptions) -> Result<u8> {
         (cfg.cert, cfg.key) = (dir.join("client.cert.pem"), dir.join("client.key.pem"));
     }
     let mut entry = format!(
-        "\n[hosts.\"{name}\"]\nrelay = \"{}\"\nrelay_room = \"{}\"\nrelay_token = \"{}\"\nfp = \"{}\"\nhost_id = \"{}\"\n",
-        code.url, code.room, code.client_token, code.fp, code.host_id
+        "\n{}\nrelay = \"{}\"\nrelay_room = \"{}\"\nrelay_token = \"{}\"\nfp = \"{}\"\nhost_id = \"{}\"\n",
+        enroll::host_table(&name),
+        code.url,
+        code.room,
+        code.client_token,
+        code.fp,
+        code.host_id
     );
     entry.push_str(&proxy_lines(opts));
     cfg.hosts.insert(
