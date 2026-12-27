@@ -1,6 +1,5 @@
 # smoke-windows.ps1 EXE: run a release binary end to end in Windows PowerShell.
-# Installs it with the commands from README.md (from a local server in place of
-# GitHub), then starts daemon and client in key mode on 127.0.0.1: a finished
+# Installs it with deploy/install.ps1 (from a local server in place of GitHub), then starts daemon and client in key mode on 127.0.0.1: a finished
 # job, a job that outlives its call, a script file. For CI runners only.
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Continue'  # native programs write to stderr; every check below is explicit
@@ -19,25 +18,39 @@ New-Item -ItemType Directory "$work\release", "$work\host", "$work\client" | Out
 Set-Location $work
 $started = @()
 try {
-    # The README's commands: refuse a wrong checksum, install with the right one.
+    # The README's command: refuse a wrong checksum, install with the right one.
     $readme = Get-Content -Raw -Encoding UTF8 "$repo\README.md"
-    $block = [regex]::Match($readme, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
-    $latest = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
-    Check ($block.Contains($latest) -and $block.Contains($asset)) 'README has the Windows commands'
-    $install = [scriptblock]::Create($block.Replace($latest, 'http://127.0.0.1:17080'))
+    $url = 'https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1'
+    Check ($readme.Contains("irm $url | iex")) 'README has the command for an agent'
+    Check ($readme.Contains("& ([scriptblock]::Create((irm $url))) up")) 'README has the command for a host'
+    $script = Get-Content -Raw "$repo\deploy\install.ps1"
+    $env:YCH_DOWNLOAD_BASE = 'http://127.0.0.1:17080'
     Copy-Item $exePath "release\$asset"
     $started += Start-Process python -PassThru -NoNewWindow -RedirectStandardError "$work\http.log" `
         -ArgumentList '-m', 'http.server', '17080', '--bind', '127.0.0.1', '--directory', "$work\release"
     Start-Sleep 3
     $target = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
     "$('0' * 64)  $asset" | Set-Content -Encoding ascii release\SHA256SUMS
-    . $install
-    Check (-not (Test-Path $target)) 'a wrong checksum installs nothing'
+    $refused = $false
+    try { $script | Invoke-Expression } catch { $refused = "$_" -match 'checksum mismatch' }
+    Check ($refused -and -not (Test-Path $target)) 'a wrong checksum installs nothing'
     $hash = (Get-FileHash "release\$asset").Hash.ToLower()
     "$('1' * 64)  ych-linux-x86_64", "$hash  $asset" | Set-Content -Encoding ascii release\SHA256SUMS
-    . $install
-    Check ((Get-FileHash $target).Hash -eq $hash) 'the README commands install the file'
+    $script | Invoke-Expression
+    Check ((Get-FileHash $target).Hash -eq $hash) 'the command installs the file'
     Check ((Get-Command ych).Source -eq $target) 'ych is in PATH'
+    # An update while ych runs, with arguments for the new one.
+    ych relay init --url ws://127.0.0.1:17024/v1/relay --listen 127.0.0.1:17024 --config relay.toml | Out-Null
+    $busy = Start-Process $target -PassThru -NoNewWindow -ArgumentList 'relay', 'relay.toml' -RedirectStandardError "$work\relay.log"
+    $started += $busy
+    Start-Sleep 1
+    Check (-not $busy.HasExited) 'ych runs during the update'
+    $out = & ([scriptblock]::Create($script)) up --help | Out-String
+    Check ($LASTEXITCODE -eq 0 -and $out -match '--no-code') 'arguments go to the new ych'
+    Check (@(Get-ChildItem (Split-Path $target) -Force -Filter '.install-*').Count -eq 0) 'no temporary files stay'
+    & ([scriptblock]::Create($script)) keygen --out comma,dir --name k | Out-Null
+    Check (Test-Path 'comma,dir\k.key.pem') 'a code with commas stays one argument'
+    Check (-not $busy.HasExited) 'the running ych went on'
 
     $hostFp = ych keygen --out host --name host
     $clientFp = ych keygen --out client --name client

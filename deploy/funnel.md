@@ -39,11 +39,10 @@ user this and waits for a yes.
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up --url https://NAME.TAILNET.ts.net
    ```
 
-   Windows, after steps 1 and 2 of [Windows host](../README.md#windows-host):
+   Windows, in PowerShell (the same; Windows asks once for administrator rights):
 
    ```powershell
-   tailscale set --unattended=true
-   & "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://NAME.TAILNET.ts.net
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up --url https://NAME.TAILNET.ts.net
    ```
 
    A note that the address **could not be confirmed** from the host is normal here: the

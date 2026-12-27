@@ -50,7 +50,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.4.6。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.5.0。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -88,19 +88,29 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 | 不清楚 | 请使用者把这句话发给那个 agent，再把回答拿回来：“你运行命令的机器能装 Tailscale 吗？能访问任意 HTTPS 网址吗？文件会保留到下次对话吗？” |
 
 - 不能运行命令，或访问不了外部网址的 agent，两条路都接不上，直接告诉使用者。
-- Windows 按 [Windows 主机](#windows-主机)做，带 systemd 的 Linux 按下面做，macOS 没有测试过。
+- 下面这条命令支持 Windows 10/11（x86_64）和带 systemd 的 Linux，macOS 没有测试过。
 - 用平时的账号运行，不要在前面加 `sudo`。`sudo` 要密码而你没有终端可输时，把命令交给使用者运行。
+  Windows 会弹出管理员确认窗口：先告诉使用者，要在两分钟内点“是”。
 - 信里的配对码等于这个账号的全部权限：原样交给使用者，不要自己用，也不要发到别处。
 
-Linux 主机上运行一条命令，把它打印的信发给 agent，就这两步。主机要有 systemd，你能用 `sudo`。
+在主机上运行一条命令，把它打印的信发给 agent，就这两步。Windows 上要有管理员权限，Linux 上要能用 `sudo`。
 
 1. **在主机上**，用将来执行命令的那个账号登录，运行：
+
+   Windows，在 PowerShell 里：
+
+   ```powershell
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up
+   ```
+
+   Linux：
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
-   它下载最新版并核对校验值，把 `ych` 放进 `~/.local/bin`，再装好服务。
+   它下载最新版并核对校验值，装好 `ych` 和服务，然后打印信。Windows 上会弹一次管理员确认窗口，不用输入
+   密码，还会先试跑一条命令，跑通了才打印信。没成功的话，它会说明原因；处理好以后再运行同一条命令。
    **agent 的机器要能连到主机**，按你的情况换掉末尾的 `up`：
 
    | 你的情况 | 末尾写 |
@@ -126,33 +136,22 @@ Linux 主机上运行一条命令，把它打印的信发给 agent，就这两�
   用过，而你没给过别人，就在这里撤销不认识的那个。
 - **升级：** agent 的机器上再运行一次安装脚本，主机上把末尾换成 `up --no-code`。已接入的 agent
   和运行中的作业不受影响。
-- **卸载：** 主机上运行 `ych uninstall`；加 `--purge` 会停掉作业，连密钥和历史一起删除。
+- **卸载：** Linux 主机上运行 `ych uninstall`；加 `--purge` 会停掉作业，连密钥和历史一起删除。
+  Windows 主机见 [deploy/windows.md](deploy/windows.md#卸载)。
 
 **不想把脚本直接交给 `sh`：** 从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载
-对应的文件和 `SHA256SUMS`，核对后自己放好，再运行 `ych up`。脚本在
-[deploy/install.sh](deploy/install.sh)。
+对应的文件和 `SHA256SUMS`，核对后自己放好，再运行 `ych up`。脚本是
+[deploy/install.sh](deploy/install.sh) 和 [deploy/install.ps1](deploy/install.ps1)。
 
-**agent 的机器是 Windows（x86_64）：** 信里的第 1 步换成在 PowerShell 里运行下面的命令，升级也用它。
-它会下载一个文件，核对校验和，再装到当前账号下：
+**agent 的机器是 Windows（x86_64）：** 信里的第 1 步换成在 PowerShell 里运行这条命令，升级也用它，
+不需要管理员权限：
 
 ```powershell
-$f = 'ych-windows-x86_64.exe'
-$base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
-$dir = "$env:LOCALAPPDATA\Programs\ych"
-$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
-Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
-$want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
-if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
-  New-Item -ItemType Directory -Force $dir | Out-Null
-  Move-Item -Force $f "$dir\ych.exe"
-  $env:Path += ";$dir"
-  ych --version
-} else { Write-Error 'Checksum mismatch: nothing was installed.' }
+irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1 | iex
 ```
 
-这个窗口里已经能用 `ych`。想以后也能用，在 Windows 设置里把 `%LOCALAPPDATA%\Programs\ych` 加进
-用户的 `PATH`。
+这个窗口里已经能用 `ych`。在别处用完整路径 `%LOCALAPPDATA%\Programs\ych\ych.exe`，或者在 Windows 设置里
+把这个目录加进用户的 `PATH`。
 
 **其他系统：** 用 Rust 工具链编译。首次编译比较久，工具调用有时限的话放到后台跑。macOS 没有测试过。
 
@@ -171,45 +170,13 @@ cargo install --locked --path crates/ych-cli
 
 ### Windows 主机
 
-Windows 10/11（x86_64）。Windows 上没有 `ych up`，分四步；前三步可以交给主机上的 AI。
+上面那条命令已经包办了一切。另外要知道：
 
-1. 在 PowerShell 里运行上面“agent 的机器是 Windows”那段命令，装好 `ych`。
-2. 装服务。用将来执行命令的那个账号运行；会弹出管理员确认窗口，由你点“是”，不用输入
-   Windows 密码：
-
-   ```powershell
-   $s = "$env:TEMP\ych-install.ps1"
-   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
-   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
-   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
-   $p.ExitCode
-   ```
-
-   输出 `0` 表示装好了。其他数字表示失败：打开管理员 PowerShell，直接运行这个脚本，就能看到原因。
-3. 接上网络，打印信。两边都在你的 Tailscale 网络里最省事，不用域名。下面的命令只运行一次：
-   让 Tailscale 在没人登录 Windows 时也连着，让 `ych` 监听这台电脑的 Tailscale 地址，在防火墙里
-   只对 Tailscale 放行 7022 端口（会再弹一次确认窗口），然后重启服务，打印信：
-
-   ```powershell
-   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
-   tailscale set --unattended=true
-   $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
-   Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
-   Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
-   & $ych daemonctl status
-   & $ych pair
-   ```
-
-   `status` 应显示 `"ready":true`。以后再接一个 agent，只运行最后一行。
-4. 把信发给要连进来的 agent。
-
-**agent 的机器装不了 Tailscale：** 第 3 步换成 [Tailscale Funnel](deploy/funnel.zh-CN.md)，只有这台电脑要装
-Tailscale，不用域名。**两边都不用 Tailscale：** 用自己的域名和 Cloudflare 账号，按
-[deploy/windows.md](deploy/windows.md) 的 cloudflared 一节设好隧道，再运行
-`& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://你的隧道地址`。
-
-作业用不了 Windows 里保存的登录凭据，例如 Git Credential Manager；原因和其他限制见
-[deploy/windows.md](deploy/windows.md)。
+- 服务是一个计划任务，电脑重启后没人登录也会运行。
+- 走 Tailscale 时，7022 端口只对你的 Tailscale 网络开放，并且会让 Tailscale 在没人登录时也连着。
+- 管理员确认窗口会显示“未知发布者”，因为 `ych.exe` 没有签名。
+- 作业用不了 Windows 里保存的登录凭据，例如 Git Credential Manager；原因和其他限制见
+  [deploy/windows.md](deploy/windows.md)。
 
 ## 在本机试一遍
 
