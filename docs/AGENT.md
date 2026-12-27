@@ -14,7 +14,7 @@ ych jobs HOST                         # result unclear: look here first
 
 - Replace HOST with the host name the user gives you, or take a name from the list that `ych hosts` prints.
 - Replace JOB with the job id you get back (such as j7).
-- Exit code 75 with state `running` means the job is still running: keep waiting for the same job with `ych wait HOST JOB` until it ends.
+- Exit code 75 with state `running` means the job is still running: keep waiting for the same job with `ych wait HOST JOB` until it ends. Copy the command from the last line of the answer: its `--since N` shows only output you have not seen.
 - When the result is unclear (a local timeout, or no status line), first check recent job ids, states and commands with `ych jobs HOST`; do not rerun the command.
 - If `ych` loses the connection, the job goes on: when the error names a job, continue with `ych wait HOST JOB`; when it says that the command may have started, look with `ych jobs HOST`.
 - If the proxy refused the user name and password, or the certificate does not match the pinned fingerprint, trying again does not help: tell the user, and never change `fp` yourself.
@@ -34,6 +34,17 @@ The other rules are grouped by task. Read a section before you first do what it 
 - If the status line says `exit=75`, the remote program itself has exited; treat 75 as that program's exit code.
 - When you need root and are allowed to use it, just write `sudo`; never put a password in a command or script.
 - Interactive editors fail at once; use a non-interactive way instead, such as previewing a change with `sed`.
+
+- Pass a variable to a job with `--env NAME=VALUE`, or a local one with `--env-from NAME`, before the `--`. The value is on no remote command line, but it is stored with the job on the host and not redacted from output.
+
+## Files, checks and scripts
+
+- Send a file with `ych put LOCAL HOST:PATH` and fetch one with `ych get HOST:PATH LOCAL`; both verify the checksum, and after exit code 75 the same command continues. Ask the user before you replace a file of theirs.
+- When a connection does not work, run `ych doctor HOST`: it checks the proxy, the name, the certificate and the host in this order and says which one fails.
+- Exit codes of `ych x`, `ych sh` and `ych wait HOST JOB`: that of the remote program, or 75 not finished yet, 124 its `--timeout` ended it, 137 killed, 255 `ych` failed or the job was lost, 2 wrong options. When a program itself may use these numbers, read `state` in the JSON.
+- For automation use `ych --json x HOST -- program args...` and read `job`, `state` (`running`, `awaiting_input`, `exited`, `timed_out`, `killed`, `lost`), `exit.code`, `out.view`, `out.lines`, `out.truncated` and `out.cursor` (the N for `--since`), not the text of the status line.
+- These JSON fields keep their names and meaning in protocol `ych/1`; new ones may appear, so ignore fields you do not know. When `ych` itself fails, stdout is empty and the reason is on stderr.
+- Shorten the job list with `ych jobs HOST --running` or `ych jobs HOST --last 5`.
 
 ## Reading output
 
