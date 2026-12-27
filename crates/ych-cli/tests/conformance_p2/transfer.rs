@@ -480,6 +480,38 @@ fn write_proxy_config(h: &Harness, proxy_port: u16, budget_s: u64) -> Res<std::p
     Ok(cfg)
 }
 
+/// The way lets only 1.5 MiB through per run (the CLI has the rest of its
+/// budget to notice): every run must still complete a chunk of 1 MiB, so that
+/// repeating the command gets the file across. v0.4.4 sent 4 at once and
+/// stayed at 0.
+fn slow_way_makes_progress(op: &str, dir: ProxyDir) -> R {
+    let h = Harness::start()?;
+    let data = make_pattern(4 * 1024 * 1024, 0x5a);
+    let (here, there) = (h.dir.path().join("client/slow.bin"), h.work("slow.bin"));
+    std::fs::write(if op == "put" { &here } else { &there }, &data)?;
+    let (here, there) = (here.to_string_lossy().into_owned(), format!("t:{}", there.to_string_lossy()));
+    let (from, to) = if op == "put" { (&here, &there) } else { (&there, &here) };
+    for run in 1..=2 {
+        let proxy = ThrottleProxy::gated(h.port, dir, 1536 * 1024)?;
+        let cfg = write_proxy_config(&h, proxy.port, 8)?.to_string_lossy().into_owned();
+        let out = h.ych(&["--config", &cfg, op, from, to], None)?;
+        let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.status.code(), Some(75), "run {run}: {stdout} {stderr}");
+        assert!(stdout.contains(&format!("{op} {run}/4 chunks")), "run {run}: {stdout} {stderr}");
+    }
+    Ok(())
+}
+
+#[test]
+fn put_makes_progress_on_a_slow_way() -> R {
+    slow_way_makes_progress("put", ProxyDir::ClientToServer)
+}
+
+#[test]
+fn get_makes_progress_on_a_slow_way() -> R {
+    slow_way_makes_progress("get", ProxyDir::ServerToClient)
+}
+
 /// put.begin twice gives the same xfer and `have`; begin on a target that
 /// already has the content gives `done: true` (spec §16.1, §14.5, §5.8).
 #[test]
