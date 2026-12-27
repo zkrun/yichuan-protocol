@@ -20,7 +20,7 @@ Windows 10 / 11（Server 2016+）。`ychd` 以主机所有者自己的账号运�
 %LOCALAPPDATA%\ych\bin\ych.exe              # 安装脚本复制到的二进制
 %LOCALAPPDATA%\ych\bin\ych.exe.old-<时间>    # 升级时改名留下的旧二进制（能删就删）
 $HOME\.config\ych\
-  daemon.toml                                # bearer-only 配置（见 deploy/cloudflare.md）
+  daemon.toml                                # bearer-only 配置（见 deploy/cloudflare.zh-CN.md）
   host.cert.pem host.key.pem                 # ych keygen --name host --out .
   authorized_clients                         # 可为空（只走 bearer）
   tokens                                     # 只有 token 哈希，见下
@@ -173,7 +173,7 @@ Start-Service cloudflared
 ```
 
 远端管理隧道的 ingress 在 Cloudflare 控制台/API 配置（见
-`deploy/cloudflare.md` §3），在最后一条 catch-all 之前加：
+[cloudflare.zh-CN.md](cloudflare.zh-CN.md) 的“开通”），在最后一条 catch-all 之前加：
 
 ```
 hostname: ych-win.<domain>

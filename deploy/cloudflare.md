@@ -1,5 +1,7 @@
 # Bearer mode behind Cloudflare Tunnel (P2-10)
 
+[中文](cloudflare.zh-CN.md)
+
 This is how a host is reached by an agent that can only send HTTPS with an
 injected `Authorization: Bearer` header (no Tailscale, no client cert).
 Placeholders: `<domain>` is your zone, `<host>` is `mini` / `oci` / `win`.

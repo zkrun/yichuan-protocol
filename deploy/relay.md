@@ -1,5 +1,7 @@
 # Relay (`ych relay`, from v0.4.0)
 
+[中文](relay.zh-CN.md)
+
 For a host and an agent that can both only connect outwards. You run the relay
 on a server that both can reach over HTTPS. Use Tailscale, an open port or
 `ych up --url` where they work: a relay is one more service to run.
