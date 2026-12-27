@@ -41,8 +41,8 @@ to a public address then.
 
 ## 2. On the host
 
-Install `ych` the same way and run the printed command. It needs Linux with systemd
-and sudo, like every `ych up`:
+Install `ych` the same way and run the printed command. The host can run Linux
+(with systemd and sudo), Windows or macOS:
 
 ```sh
 ych up --relay ych-relay-v1,…

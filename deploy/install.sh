@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh
 #
-# It downloads one static Linux binary, compares it with SHA256SUMS of the same
+# It downloads one binary for Linux or macOS (Apple silicon), compares it with SHA256SUMS of the same
 # release and puts it in ~/.local/bin. Nothing else is changed and root is not
 # needed. Arguments are passed on to the new ych: `… | sh -s -- up`.
 #
@@ -26,15 +26,28 @@ fetch() { # URL FILE
 
 # Everything runs from here, so that a download cut short runs nothing.
 main() {
-    [ "$(uname -s)" = Linux ] ||
-        fail "this script is for Linux only; for Windows see https://github.com/zkrun/yichuan-protocol#connect-a-host, elsewhere: cargo install --locked --git https://github.com/zkrun/yichuan-protocol ych-cli"
+    build="build it with: cargo install --locked --git https://github.com/zkrun/yichuan-protocol ych-cli"
+    case "$(uname -s)" in
+        Linux) os=linux ;;
+        Darwin) os=macos ;;
+        *) fail "this script is for Linux and macOS; for Windows see https://github.com/zkrun/yichuan-protocol#connect-a-host, elsewhere $build" ;;
+    esac
     case "$(uname -m)" in
         x86_64 | amd64) arch=x86_64 ;;
         aarch64 | arm64) arch=aarch64 ;;
-        *) fail "no ready-made file for $(uname -m)" ;;
+        *) fail "no ready-made file for $(uname -m); $build" ;;
     esac
-    command -v sha256sum >/dev/null 2>&1 || fail "needs sha256sum"
-    file=ych-linux-$arch
+    # A shell under Rosetta on Apple silicon says x86_64.
+    if [ "$os" = macos ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then arch=aarch64; fi
+    [ "$os-$arch" != macos-x86_64 ] || fail "there is no ready-made file for Intel Macs; $build"
+    if command -v sha256sum >/dev/null 2>&1; then
+        sum=sha256sum
+    elif command -v shasum >/dev/null 2>&1; then
+        sum="shasum -a 256"
+    else
+        fail "needs sha256sum or shasum"
+    fi
+    file=ych-$os-$arch
     releases=https://github.com/zkrun/yichuan-protocol/releases
     if [ -n "${YCH_DOWNLOAD_BASE:-}" ]; then
         base=$YCH_DOWNLOAD_BASE
@@ -52,7 +65,7 @@ main() {
     fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "cannot download $base/SHA256SUMS"
     fetch "$base/$file" "$tmp/ych" || fail "cannot download $base/$file"
     want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
-    got=$(sha256sum "$tmp/ych" | cut -d ' ' -f 1)
+    got=$($sum "$tmp/ych" | cut -d ' ' -f 1)
     [ -n "$want" ] && [ "$want" = "$got" ] || fail "checksum mismatch for $file; nothing was installed"
     chmod 755 "$tmp/ych"
     version=$("$tmp/ych" --version) || fail "$file does not run on this machine; nothing was installed"

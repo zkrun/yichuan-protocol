@@ -28,7 +28,7 @@ agent ──HTTPS──▶ Tailscale 的 Funnel 中转 ──▶ 主机上的 ta
    `https://主机名.网络名.ts.net`，不是 443 端口时末尾带端口号。重启后仍然有效，直到你关掉它。
 3. **用这个网址打印信。**
 
-   Linux（还没装服务的话，会一起装好）：
+   Linux 和 macOS（还没装服务的话，会一起装好）：
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up --url https://主机名.网络名.ts.net

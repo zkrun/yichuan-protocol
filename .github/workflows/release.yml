@@ -1,7 +1,7 @@
 name: release
 
 # A tag vX.Y.Z builds, tests and publishes the binaries for Linux
-# (ADR-0019) and Windows (ADR-0021).
+# (ADR-0019), Windows (ADR-0021) and macOS (ADR-0025).
 # Pull requests that touch these files run everything except the publish job.
 on:
   push:
@@ -12,6 +12,7 @@ on:
       - .github/workflows/release.yml
       - .github/scripts/smoke.sh
       - .github/scripts/smoke-windows.ps1
+      - .github/scripts/up-smoke-macos.sh
       - .github/scripts/third-party-licenses.py
   workflow_dispatch:
 
@@ -113,7 +114,7 @@ jobs:
         if: ${{ matrix.arch == 'x86_64' }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/third-party-licenses.py "$TARGET" x86_64-pc-windows-msvc > dist/THIRD-PARTY-LICENSES.txt
+          python3 .github/scripts/third-party-licenses.py "$TARGET" x86_64-pc-windows-msvc aarch64-apple-darwin > dist/THIRD-PARTY-LICENSES.txt
           wc dist/THIRD-PARTY-LICENSES.txt
           grep -q '^ring ' dist/THIRD-PARTY-LICENSES.txt
 
@@ -178,9 +179,61 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Tests, build and smoke test for macOS on Apple silicon (ADR-0025). The
+  # linker signs the file ad hoc, which is all that a download with curl needs.
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TARGET: aarch64-apple-darwin
+      NAME: ych-macos-aarch64
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUST_BACKTRACE: 1
+    steps:
+      - *checkout
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      - name: Run all tests
+        run: cargo test --locked --workspace --target "$TARGET" --no-fail-fast -- --quiet
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --target "$TARGET" -p ych-cli
+          mkdir dist
+          install -m 755 "target/$TARGET/release/ych" "dist/$NAME"
+          ls -l dist
+          codesign --verify --verbose "dist/$NAME"
+          vtool -show-build "dist/$NAME" | tee build.txt
+          grep -Eq 'minos 13\.0' build.txt
+          otool -L "dist/$NAME" | tail -n +2 | tee libs.txt
+          if grep -Evq '^[[:space:]]+(/usr/lib/|/System/Library/)' libs.txt; then echo "needs other libraries" >&2; exit 1; fi
+
+      - name: Smoke test, then install and pair on this machine
+        run: |
+          set -euo pipefail
+          .github/scripts/smoke.sh "dist/$NAME"
+          .github/scripts/up-smoke-macos.sh "dist/$NAME"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.NAME }}
+          path: dist/
+          if-no-files-found: error
+
   publish:
     if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
-    needs: [test, build, windows]
+    needs: [test, build, windows, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -201,8 +254,8 @@ jobs:
           set -euo pipefail
           cp LICENSE dist/
           cd dist
-          sha256sum ych-linux-aarch64 ych-linux-x86_64 ych-windows-x86_64.exe > SHA256SUMS
+          sha256sum ych-linux-aarch64 ych-linux-x86_64 ych-macos-aarch64 ych-windows-x86_64.exe > SHA256SUMS
           cat SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
-            ych-linux-x86_64 ych-linux-aarch64 ych-windows-x86_64.exe SHA256SUMS LICENSE THIRD-PARTY-LICENSES.txt
+            ych-linux-x86_64 ych-linux-aarch64 ych-macos-aarch64 ych-windows-x86_64.exe SHA256SUMS LICENSE THIRD-PARTY-LICENSES.txt

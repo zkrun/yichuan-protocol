@@ -215,7 +215,7 @@ fn letter(code: &Code, minutes: u64) -> Result<String> {
         "Please connect to my machine \"{host}\" with ych, which runs commands on remote hosts for AI agents: \
          https://github.com/zkrun/yichuan-protocol\n\
          {need}\n\n\
-         1. If `ych guide` does not work, install or update ych (Linux):\n   \
+         1. If `ych guide` does not work, install or update ych (Linux or macOS):\n   \
             {INSTALL}\n   \
             On Windows use the commands in {README_CONNECT} instead.\n\
          2. Connect. The code works once, for {minutes} minutes:\n   \
@@ -775,7 +775,7 @@ fn relay_letter(host: &str, code: &str, minutes: u64) -> String {
         "Please connect to my machine \"{host}\" with ych, through its relay: \
          https://github.com/zkrun/yichuan-protocol\n\
          Your machine only needs to reach that relay.\n\n\
-         1. If ych guide does not work, install or update ych (Linux):\n   \
+         1. If ych guide does not work, install or update ych (Linux or macOS):\n   \
             {INSTALL}\n   \
             On Windows use the commands in {README_CONNECT} instead.\n\
          2. Connect. The code works once, for {minutes} minutes:\n   \

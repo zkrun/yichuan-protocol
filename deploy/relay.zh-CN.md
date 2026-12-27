@@ -12,7 +12,7 @@ agent ──WSS──▶ 中继 ◀──WSS── 主机
 
 中继只转发密文。它知道谁在什么时候连接、传了多少，读不到内容，也伪造不了请求。
 
-主机、中继和 agent 都要 v0.4.0 或更新的版本。主机目前只支持 Linux，要有 systemd 和 sudo。
+主机、中继和 agent 都要 v0.4.0 或更新的版本。主机是 Linux（要有 systemd 和 sudo）、Windows 或 macOS 都行。
 
 ## 1. 在服务器上
 
