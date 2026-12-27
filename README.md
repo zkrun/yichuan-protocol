@@ -58,7 +58,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.4.4. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.4.5. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
