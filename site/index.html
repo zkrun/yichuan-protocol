@@ -229,11 +229,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <div class="byhand">
     <h3>发给主机上的 AI</h3>
 <pre class="ask-ai" tabindex="0" aria-label="发给主机上的 AI 的话"><code><span class="cmd">请把这台电脑装成驿传主机，让我的另一个 agent 能连进来执行命令。
-步骤在这里，Linux 和 Windows 都有：https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
+步骤在这里，Windows 和 Linux 都是一条命令：https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md
 看“接上一台主机”一节。动手前先问我那个 agent 在哪里运行，替我选好连接方式，再一步步带我做。
 需要密码或管理员权限时告诉我，由我来确认。
 最后把 ych 打印的信原样给我，不要自己用里面的配对码。</span></code></pre>
-    <p class="tip">主机上没有 AI？Linux 上自己运行这条命令，效果一样；Windows 见<a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#windows-主机">安装步骤</a>。</p>
+    <p class="tip">主机上没有 AI？自己运行一条命令，效果一样。Windows 在 PowerShell 里运行：</p>
+<pre tabindex="0" aria-label="在 Windows 主机上运行的命令"><code><span class="cmd">$s = 'https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1'
+&amp; ([scriptblock]::Create((irm $s))) up</span></code></pre>
+    <p class="tip">Linux：</p>
 <pre tabindex="0" aria-label="在 Linux 主机上运行的命令"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>

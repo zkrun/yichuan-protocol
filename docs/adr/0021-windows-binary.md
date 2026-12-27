@@ -12,7 +12,8 @@ A release also contains `ych-windows-x86_64.exe`, listed in `SHA256SUMS`. The
 release workflow builds it with MSVC and a static C runtime, so it runs without
 the Visual C++ redistributable. The same gate applies: nothing is published
 unless the whole test suite and an end-to-end smoke test pass on Windows. The
-smoke test installs the file with the commands printed in README.md.
+smoke test installs the file with the commands printed in README.md (since
+v0.5.0 `deploy/install.ps1`, which those commands run).
 No installer, no ARM64 build, no code signature for now.
 
 ## Consequences

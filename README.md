@@ -58,7 +58,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.4.6. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.5.0. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
@@ -103,24 +103,34 @@ what the user has to do, and begin once they agree.
 | Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
 
 - An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.
-- For Windows follow [Windows host](#windows-host), for Linux with systemd the steps below;
-  macOS is not tested.
+- The one command below is for Windows 10/11 (x86_64) and Linux with systemd; macOS is not tested.
 - Use the normal account and do not put `sudo` in front. If `sudo` needs a password and you
-  have no terminal for it, give the command to the user to run.
+  have no terminal for it, give the command to the user to run. On Windows a window asks for
+  administrator rights: tell the user beforehand that they have to click Yes within two minutes.
 - The code in the letter grants all rights of this account: hand the letter to the user
   unchanged, do not use the code yourself and do not send it anywhere else.
 
-On a Linux host, run one command and send the letter it prints to your agent. The host
-needs systemd, and you need `sudo` there.
+Run one command on the host and send the letter it prints to your agent. You need
+administrator rights on Windows, or `sudo` on Linux.
 
-1. **On the host,** logged in as the account the agent's commands shall use:
+1. **On the host,** logged in as the account the agent's commands shall use.
+
+   Windows, in PowerShell:
+
+   ```powershell
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up
+   ```
+
+   Linux:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up
    ```
 
-   It downloads the latest release, checks it against its checksum, puts `ych` in
-   `~/.local/bin` and installs the service.
+   It downloads the latest release, checks it against its checksum, installs `ych` and the
+   service, and prints the letter. On Windows it asks once for administrator rights, never
+   for a password, and tries a command before it prints the letter. If something fails, it
+   says what; run the same command again when that is fixed.
    **The agent's machine must be able to connect to the host.** Change the `up` at
    the end to fit your case:
 
@@ -150,35 +160,23 @@ Afterwards:
   nobody else, revoke the client you do not know.
 - **Update:** run the install script again on the agent's machine; on the host, end
   it with `up --no-code`. Connected agents and running jobs are not affected.
-- **Remove:** `ych uninstall` on the host. With `--purge` it also stops all jobs and
-  deletes keys and history.
+- **Remove:** on Linux, `ych uninstall`; with `--purge` it also stops all jobs and deletes
+  keys and history. For Windows see [deploy/windows.md](deploy/windows.md#卸载).
 
 **If you do not pipe scripts into `sh`:** download the file for your machine and
 `SHA256SUMS` from [Releases](https://github.com/zkrun/yichuan-protocol/releases), check
-it, put it in place and run `ych up`. The script is [deploy/install.sh](deploy/install.sh).
+it, put it in place and run `ych up`. The scripts are [deploy/install.sh](deploy/install.sh) and
+[deploy/install.ps1](deploy/install.ps1).
 
-**If the agent's machine runs Windows** (x86_64): install or update with these commands in
-PowerShell instead of the first step in the letter. They download one file, compare it
-with its checksum and install it for your account:
+**If the agent's machine runs Windows** (x86_64): install or update with this command in
+PowerShell instead of the first step in the letter. It needs no administrator rights:
 
 ```powershell
-$f = 'ych-windows-x86_64.exe'
-$base = 'https://github.com/zkrun/yichuan-protocol/releases/latest/download'
-$dir = "$env:LOCALAPPDATA\Programs\ych"
-$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest "$base/$f" -OutFile $f -UseBasicParsing
-Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS -UseBasicParsing
-$want = "$((Select-String -Path SHA256SUMS -Pattern " $f$").Line)".Split(' ')[0]
-if ((Get-FileHash $f -Algorithm SHA256).Hash -eq $want) {
-  New-Item -ItemType Directory -Force $dir | Out-Null
-  Move-Item -Force $f "$dir\ych.exe"
-  $env:Path += ";$dir"
-  ych --version
-} else { Write-Error 'Checksum mismatch: nothing was installed.' }
+irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1 | iex
 ```
 
-`ych` is then found in this window. To keep it, add `%LOCALAPPDATA%\Programs\ych` to your
-user `PATH` in the Windows settings.
+`ych` is then found in this window. Elsewhere use `%LOCALAPPDATA%\Programs\ych\ych.exe`, or add
+that directory to your user `PATH` in the Windows settings.
 
 **On other systems:** build with the Rust toolchain. The first build takes a while: run
 it in the background if your tool calls have a time limit. macOS is not tested.
@@ -200,50 +198,14 @@ attaches the credentials itself: [deploy/cloudflare.md](deploy/cloudflare.md).
 
 ### Windows host
 
-Windows 10/11 (x86_64). There is no `ych up` on Windows; it takes four steps. The AI on the
-host can do the first three.
+The command above does everything. Good to know:
 
-1. Install `ych` with the PowerShell commands above for an agent's machine that runs Windows.
-2. Install the service, from the account that the agent's commands shall use. Windows asks
-   for administrator rights; confirm that yourself. No Windows password is needed:
-
-   ```powershell
-   $s = "$env:TEMP\ych-install.ps1"
-   Invoke-WebRequest https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/install.ps1 -OutFile $s -UseBasicParsing
-   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
-   $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-ExecutionPolicy Bypass -File `"$s`" -Binary `"$ych`""
-   $p.ExitCode
-   ```
-
-   `0` means that it is installed. After any other number, run the script directly in an
-   administrator PowerShell to see the reason.
-3. Connect the network and print the letter. Easiest is to have both machines on your
-   tailnet; that needs no domain. Run these commands once. They keep Tailscale connected
-   when nobody is signed in to Windows, make `ych` listen on the Tailscale address of this
-   computer, open port 7022 in the firewall for Tailscale only (Windows asks for
-   confirmation again), restart the service and print the letter:
-
-   ```powershell
-   $ych = "$env:LOCALAPPDATA\Programs\ych\ych.exe"
-   tailscale set --unattended=true
-   $ip = (tailscale ip -4 | Select-Object -First 1).Trim()
-   Add-Content "$HOME\.config\ych\daemon.toml" "`n[[listen]]`naddr = `"${ip}:7022`"`nauth = `"key`"" -Encoding ascii
-   Start-Process powershell -Verb RunAs -Wait -ArgumentList "-Command New-NetFirewallRule -DisplayName ych -Direction Inbound -Action Allow -Protocol TCP -LocalPort 7022 -RemoteAddress 100.64.0.0/10; & '$ych' daemonctl restart"
-   & $ych daemonctl status
-   & $ych pair
-   ```
-
-   `status` should show `"ready":true`. For one more agent, run only the last line.
-4. Send the letter to the agent that will connect.
-
-**If the agent's machine cannot install Tailscale:** do [Tailscale Funnel](deploy/funnel.md)
-instead of step 3. Only this computer needs Tailscale, and no domain. **Without Tailscale on
-either side,** use your own domain with Cloudflare: follow the cloudflared section of
-[deploy/windows.md](deploy/windows.md) (Chinese), then run
-`& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`.
-
-Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and
-other limits, see [deploy/windows.md](deploy/windows.md).
+- The service is a scheduled task: it also runs after a restart, before anyone signs in.
+- For a connection over Tailscale, port 7022 is opened to your tailnet only, and Tailscale is told to
+  stay connected while nobody is signed in.
+- The question for administrator rights names an unknown publisher, because `ych.exe` is not signed.
+- Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and
+  other limits, see [deploy/windows.md](deploy/windows.md) (Chinese).
 
 ## Try it locally
 

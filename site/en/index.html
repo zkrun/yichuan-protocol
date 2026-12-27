@@ -229,11 +229,14 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <div class="byhand">
     <h3>Send this to the AI on the host</h3>
 <pre class="ask-ai" tabindex="0" aria-label="Message for the AI on the host"><code><span class="cmd">Please set up this computer as a Yichuan host, so that another agent of mine can connect and run commands on it.
-The steps for Linux and Windows are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
+One command does it on Windows and on Linux; the steps are here: https://github.com/zkrun/yichuan-protocol#connect-a-host
 Before you start, ask me where that agent runs, choose the way to connect for me, and guide me step by step.
 Tell me when you need a password or administrator rights; I will confirm that myself.
 At the end, give me the letter that ych prints, word for word. Do not use the code in it yourself.</span></code></pre>
-    <p class="tip">No AI on the host? On Linux, run this yourself; the result is the same. For Windows, see <a href="https://github.com/zkrun/yichuan-protocol#windows-host">the steps</a>.</p>
+    <p class="tip">No AI on the host? Run one command yourself; the result is the same. On Windows, in PowerShell:</p>
+<pre tabindex="0" aria-label="Commands to run on a Windows host"><code><span class="cmd">$s = 'https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1'
+&amp; ([scriptblock]::Create((irm $s))) up</span></code></pre>
+    <p class="tip">On Linux:</p>
 <pre tabindex="0" aria-label="Commands to run on a Linux host"><code><span class="cmd">s=https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh
 curl -fsSL $s | sh -s -- up</span></code></pre>
   </div>

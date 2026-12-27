@@ -11,8 +11,32 @@ Windows 10 / 11（Server 2016+）。`ychd` 以主机所有者自己的账号运�
 安装记录把账号 SID、state 绝对路径和安装方式写进 `<state_dir>\service.json`
 （`{"sid","state_dir","mode"}`，受私有 DACL 保护；`mode` 是 `task` 或 `service`）。
 
-**用编译好的文件安装**：四步做法见 [README 的“Windows 主机”](../README.zh-CN.md#windows-主机)，
-主机上的 AI 可以代做大部分；其中有走 Tailscale 的配置，不需要域名和隧道。下面的命令用的是自己编译的 `ych.exe`。
+## 一条命令安装（推荐）
+
+用将来执行命令的那个账号，在普通的 PowerShell 里运行：
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up
+```
+
+它下载 `ych.exe` 并核对校验值，再运行 `ych up`：写好配置，弹一次管理员确认窗口（装计划任务、开防火墙），
+自己连一次并试跑一条命令，跑通了才打印配对信（ADR-0024）。末尾的 `up` 按连接方式换：
+
+| 连接方式 | 末尾写 | 事先准备 | 防火墙 7022 |
+|---|---|---|---|
+| Tailscale 或同一个内网 | `up` | 走 Tailscale 的话，两边装好 | 只对 Tailscale 网段或内网网段开放 |
+| 主机有公网地址或域名 | `up --addr 地址` | 路由器或云控制台放行 TCP 7022 | 对所有来源开放 |
+| Funnel 或 Cloudflare 隧道 | `up --url https://…` | 先开好 [Funnel](funnel.zh-CN.md) 或隧道（见下面的 cloudflared 一节） | 不开 |
+| 自建中继 | `up --relay '…'` | 先[架好中继](relay.zh-CN.md) | 不开 |
+
+- 重复运行是安全的：没有变化就不重装、不重启、不弹窗，只打印一封新信。内网地址变了，再运行一次就行，
+  但已接入的 agent 要用新的信重新连接。
+- 升级：末尾换成 `up --no-code`。
+- 再接一个 agent：`ych pair`。只走隧道时加 `--url https://…`，只走中继时直接运行。
+- 确认窗口点了“否”或超时，什么都不会装，再运行一次即可。窗口显示“未知发布者”，因为 `ych.exe` 没有签名。
+- 已经用 `-Mode Service` 装过的主机，`ych up` 不会改动它，会说明怎么换。
+
+下面各节讲安装脚本本身的细节，命令用的是自己编译的 `ych.exe`；一般用不到。
 
 ## 目录布局
 
@@ -130,9 +154,16 @@ ych daemonctl restart --daemon-config "$HOME\.config\ych\daemon.toml"
 
 ## 卸载
 
+在管理员 PowerShell 里运行：
+
 ```powershell
-.\deploy\windows\uninstall.ps1
+$s = "$env:TEMP\ych-uninstall.ps1"
+irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/windows/uninstall.ps1 -OutFile $s
+powershell -ExecutionPolicy Bypass -File $s
 ```
+
+有源码的话，直接运行 `.\deploy\windows\uninstall.ps1`。它还会删掉 `ych up` 加的防火墙规则（`ych-7022-*`）。
+
 
 装的是哪种就删哪种：
 
@@ -148,7 +179,7 @@ ych daemonctl restart --daemon-config "$HOME\.config\ych\daemon.toml"
 ## Token
 
 调用方能运行 `ych` 时不用手抄 token：隧道通了以后，在主机上运行
-`ych pair --url https://ych-win.<domain>`，把打印的信发给它。下面的做法只给由平台代附 token 的调用方。
+`ych up --url https://ych-win.<domain>`，把打印的信发给它。下面的做法只给由平台代附 token 的调用方。
 
 ```powershell
 ych token new <NAME> --daemon-config "$HOME\.config\ych\daemon.toml" --out .\win.token

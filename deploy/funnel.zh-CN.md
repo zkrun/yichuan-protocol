@@ -34,11 +34,10 @@ agent ──HTTPS──▶ Tailscale 的 Funnel 中转 ──▶ 主机上的 ta
    curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh -s -- up --url https://主机名.网络名.ts.net
    ```
 
-   Windows，先做完 [Windows 主机](../README.zh-CN.md#windows-主机)的第 1、2 步：
+   Windows，在 PowerShell 里运行（同样会装好服务，弹一次管理员确认窗口）：
 
    ```powershell
-   tailscale set --unattended=true
-   & "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://主机名.网络名.ts.net
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.ps1))) up --url https://主机名.网络名.ts.net
    ```
 
    这时提示从主机上**无法确认**这个网址（could not confirm），是正常的：主机访问自己的名字时走 Tailscale 内网，
