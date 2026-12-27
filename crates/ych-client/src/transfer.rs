@@ -10,7 +10,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 use ych_proto::fs::{DEFAULT_RANGE_BYTES, FsHashArgs, FsHashResult, FsReadBytesArgs};
 use ych_proto::xfer::{PutBeginArgs, PutBeginResult, PutChunkResult, PutCommitArgs, PutCommitResult};
@@ -198,6 +198,7 @@ impl Client {
         let missing = missing_indices(begin.chunks, &begin.have);
         let lanes = self.lanes(missing.len().min(MAX_LANES));
         let mut in_flight: JoinSet<Result<PutChunkResult, CallError>> = JoinSet::new();
+        let mut pace = Pace::new(stop_at);
         let paused = |received: u64| PutOutcome::Paused {
             xfer: begin.xfer.clone(),
             path: begin.path.clone(),
@@ -208,7 +209,7 @@ impl Client {
         };
 
         loop {
-            while in_flight.len() < MAX_INFLIGHT && next < missing.len() && Instant::now() < stop_at {
+            while in_flight.len() < pace.room() && next < missing.len() && Instant::now() < stop_at {
                 let index = missing[next];
                 next += 1;
                 let (offset, len) = (index * begin.chunk, expected_chunk_len(size, begin.chunk, index) as usize);
@@ -218,8 +219,9 @@ impl Client {
                     format!("{}/v1/put.chunk?xfer={}&index={index}", self.base, begin.xfer),
                     local.to_path_buf(),
                 );
-                in_flight
-                    .spawn(async move { send_put_chunk_retry(&http, &spare, &url, &path, offset, len, stop_at).await });
+                pace.started(in_flight.spawn(async move {
+                    send_put_chunk_retry(&http, &spare, &url, &path, offset, len, stop_at).await
+                }));
             }
             if in_flight.is_empty() {
                 if next < missing.len() {
@@ -234,8 +236,12 @@ impl Client {
                     return Ok(paused(received_chunks));
                 }
                 Some(joined) = in_flight.join_next() => {
+                    if joined.as_ref().is_err_and(tokio::task::JoinError::is_cancelled) {
+                        continue;
+                    }
                     match joined.map_err(|e| anyhow!("chunk task panicked: {e}"))? {
                         Ok(r) => {
+                            pace.done += 1;
                             uploaded_chunks += 1;
                             received_chunks = r.received.max(received_chunks + 1);
                         }
@@ -249,6 +255,7 @@ impl Client {
                         }
                     }
                 }
+                _ = tokio::time::sleep_until(pace.check_at()), if pace.is_stuck() => next = pace.narrow(),
             }
         }
 
@@ -319,6 +326,7 @@ impl Client {
             let lanes = self.lanes(missing.len().min(MAX_LANES));
             let (mut next, mut downloaded_chunks, mut restart) = (0usize, 0u64, false);
             let mut in_flight: JoinSet<Result<(u64, Vec<u8>), GetChunkError>> = JoinSet::new();
+            let mut pace = Pace::new(stop_at);
             let paused = |done: u64| GetOutcome::Paused {
                 path: hash.path.clone(),
                 local: local.to_path_buf(),
@@ -329,7 +337,7 @@ impl Client {
             };
 
             loop {
-                while in_flight.len() < MAX_INFLIGHT && next < missing.len() && Instant::now() < stop_at {
+                while in_flight.len() < pace.room() && next < missing.len() && Instant::now() < stop_at {
                     let index = missing[next];
                     next += 1;
                     let (offset, len) = (index * chunk_size, expected_chunk_len(hash.size, chunk_size, index));
@@ -342,7 +350,7 @@ impl Client {
                     };
                     let (http, spare) = (lanes[next % lanes.len()].clone(), self.http.clone());
                     let (base, exp_size, exp_mtime) = (self.base.clone(), hash.size, hash.mtime);
-                    in_flight.spawn(async move {
+                    pace.started(in_flight.spawn(async move {
                         let resp = send_read_bytes_retry(&http, &spare, &base, &args, stop_at)
                             .await
                             .map_err(GetChunkError::Call)?;
@@ -353,7 +361,7 @@ impl Client {
                             return Err(GetChunkError::HashMismatch);
                         }
                         Ok((index, resp.data))
-                    });
+                    }));
                 }
                 if in_flight.is_empty() {
                     if next < missing.len() {
@@ -370,8 +378,12 @@ impl Client {
                         return Ok(paused(count_ranges(&state.done)));
                     }
                     Some(joined) = in_flight.join_next() => {
+                        if joined.as_ref().is_err_and(tokio::task::JoinError::is_cancelled) {
+                            continue;
+                        }
                         match joined.map_err(|e| anyhow!("download task panicked: {e}"))? {
                             Ok((index, bytes)) => {
+                                pace.done += 1;
                                 let (part_clone, offset) = (p_file.clone(), index * chunk_size);
                                 tokio::task::spawn_blocking(move || write_chunk_at(&part_clone, offset, &bytes))
                                     .await
@@ -396,6 +408,7 @@ impl Client {
                             }
                         }
                     }
+                    _ = tokio::time::sleep_until(pace.check_at()), if pace.is_stuck() => next = pace.narrow(),
                 }
             }
 
@@ -467,6 +480,64 @@ async fn local_matches(local: &Path, size: u64, sha256: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- HTTP helpers
+
+/// How many chunks to have in flight. A chunk that is not complete when the
+/// budget ends is lost, so on a slow way too many at once get nothing done,
+/// however often the command is repeated.
+struct Pace {
+    started_at: Instant,
+    stop_at: Instant,
+    done: u64,
+    narrowed: bool,
+    /// Tasks started before the first chunk was done, in order.
+    running: Vec<AbortHandle>,
+}
+
+impl Pace {
+    fn new(stop_at: Instant) -> Self {
+        Pace { started_at: Instant::now(), stop_at, done: 0, narrowed: false, running: Vec::new() }
+    }
+
+    fn started(&mut self, task: AbortHandle) {
+        if self.done == 0 {
+            self.running.push(task);
+        }
+    }
+
+    fn room(&self) -> usize {
+        let left = self.stop_at.saturating_duration_since(Instant::now());
+        room(self.done, self.narrowed, self.started_at.elapsed(), left)
+    }
+
+    /// Two thirds into the budget.
+    fn check_at(&self) -> Instant {
+        self.started_at + self.stop_at.saturating_duration_since(self.started_at) * 2 / 3
+    }
+
+    /// Several chunks are on their way and none has arrived.
+    fn is_stuck(&self) -> bool {
+        self.done == 0 && !self.narrowed && self.running.len() > 1
+    }
+
+    /// Give up all chunks but the first, which gets the whole bandwidth.
+    /// Returns the position in the list of chunks to go on from.
+    fn narrow(&mut self) -> usize {
+        self.narrowed = true;
+        for task in self.running.drain(1..) {
+            task.abort();
+        }
+        1
+    }
+}
+
+/// As many chunks as will arrive in the time `left` at the speed so far.
+fn room(done: u64, narrowed: bool, elapsed: Duration, left: Duration) -> usize {
+    if done == 0 {
+        return if narrowed { 1 } else { MAX_LANES };
+    }
+    let fit = done as f64 * left.as_secs_f64() / elapsed.as_secs_f64().max(0.001);
+    (fit as usize).min(MAX_LANES + done as usize).min(MAX_INFLIGHT)
+}
 
 fn compute_stop_at(deadline: Instant) -> Instant {
     let now = Instant::now();
@@ -937,6 +1008,43 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn chunks_in_flight_follow_the_speed() {
+        let s = Duration::from_secs;
+        assert_eq!(room(0, false, s(0), s(85)), MAX_LANES);
+        assert_eq!(room(0, true, s(60), s(25)), 1);
+        // Fast: more with every chunk, up to the limit.
+        assert_eq!(room(1, false, s(1), s(84)), MAX_LANES + 1);
+        assert_eq!(room(50, false, s(5), s(80)), MAX_INFLIGHT);
+        // 4 chunks in 50 s: 2 more fit into 35 s, none into 10 s.
+        assert_eq!(room(4, false, s(50), s(35)), 2);
+        assert_eq!(room(4, false, s(75), s(10)), 0);
+    }
+
+    #[tokio::test]
+    async fn a_stuck_transfer_keeps_only_the_first_chunk() {
+        let mut tasks: JoinSet<usize> = JoinSet::new();
+        let mut pace = Pace::new(Instant::now() + Duration::from_secs(60));
+        let (go, _) = tokio::sync::broadcast::channel::<()>(1);
+        for i in 0..MAX_LANES {
+            let mut wait = go.subscribe();
+            pace.started(tasks.spawn(async move {
+                let _ = wait.recv().await;
+                i
+            }));
+        }
+        assert!(pace.is_stuck());
+        assert_eq!(pace.narrow(), 1);
+        assert!(!pace.is_stuck());
+        assert_eq!(pace.room(), 1);
+        for _ in 1..MAX_LANES {
+            assert!(tasks.join_next().await.is_some_and(|t| t.is_err_and(|e| e.is_cancelled())));
+        }
+        let _ = go.send(());
+        assert!(matches!(tasks.join_next().await, Some(Ok(0))));
+        assert!(tasks.is_empty());
     }
 
     /// The host took the file and forgot the transfer, but this client did not
