@@ -181,6 +181,10 @@ jobs:
           set -o pipefail
           ./check 2>&1 | tee check.log
 
+      - name: Install and pair on this machine
+        shell: powershell
+        run: .github/scripts/up-smoke-windows.ps1 target/debug/ych.exe
+
       - name: Summarize ./check
         id: summarize
         if: ${{ !cancelled() }}

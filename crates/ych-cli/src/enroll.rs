@@ -30,7 +30,7 @@ pub(super) struct Options {
 
 /// What enroll.sh does with an existing `daemon.toml` (card P2-20).
 #[derive(Debug, PartialEq, Eq)]
-enum Existing {
+pub(super) enum Existing {
     /// A TLS key listener already serves the SSH address: keep the file.
     Keep,
     /// The file with one key `[[listen]]` block appended.
@@ -61,9 +61,27 @@ pub(super) fn plain_bearer(l: &ych_server::config::Listen) -> bool {
     l.auth == ych_server::config::AuthMode::Bearer && !l.use_tls()
 }
 
+/// The block for a key listener, or for a plain bearer one.
+pub(super) fn listen_block(addr: std::net::SocketAddr, bearer: bool) -> String {
+    let mode = if bearer { "\"bearer\"\ntls = false" } else { "\"key\"" };
+    format!("\n[[listen]]\naddr = \"{addr}\"\nauth = {mode}\n")
+}
+
+/// Why `existing_decision` refused, for the owner.
+pub(super) fn refusal(code: u8) -> &'static str {
+    match code {
+        REFUSE_PORT => "existing daemon.toml: port 7022 is held by another listener; daemon.toml was not changed",
+        REFUSE_PATHS => {
+            "existing daemon.toml uses its own cert, key or authorized_clients paths, which enroll does not manage; \
+             not changed"
+        }
+        _ => "existing daemon.toml is invalid or cannot take a [[listen]] block (inline listen array?); not changed",
+    }
+}
+
 /// Keep a hand-written `daemon.toml` (for example a bearer host from P2-10)
 /// when re-enrolling with key mode on `addr`, or `bearer` mode on loopback.
-fn existing_decision(text: &str, addr: std::net::SocketAddr, bearer: bool) -> Existing {
+pub(super) fn existing_decision(text: &str, addr: std::net::SocketAddr, bearer: bool) -> Existing {
     use ych_server::config::AuthMode;
     let Ok(cfg) = ych_server::DaemonConfig::parse(text) else { return Existing::Refuse(REFUSE_INVALID) };
     // enroll.sh pins host.cert.pem and edits authorized_clients next to
@@ -101,8 +119,7 @@ fn existing_decision(text: &str, addr: std::net::SocketAddr, bearer: bool) -> Ex
     if !merged.is_empty() && !merged.ends_with('\n') {
         merged.push('\n');
     }
-    let mode = if bearer { "\"bearer\"\ntls = false" } else { "\"key\"" };
-    merged.push_str(&format!("\n[[listen]]\naddr = \"{addr}\"\nauth = {mode}\n"));
+    merged.push_str(&listen_block(addr, bearer));
     // The block must add exactly this listener and leave the rest as parsed.
     let Ok(check) = ych_server::DaemonConfig::parse(&merged) else { return Existing::Refuse(REFUSE_INVALID) };
     let same_prefix = check.listen.len() == cfg.listen.len() + 1
@@ -253,16 +270,9 @@ async fn run_script(mut shell: Command, binary: &Path, [name, client, pin]: [&st
             "ychd.service as systemd loads it (drop-ins included) does not run ~/.config/ych/ych daemon \
              ~/.config/ych/daemon.toml as this user with KillMode=process; nothing was restarted"
         ),
-        ExitOutcome::PortHeld => {
-            anyhow::bail!("existing daemon.toml: port 7022 is held by another listener; daemon.toml was not changed")
-        }
-        ExitOutcome::ConfigInvalid => anyhow::bail!(
-            "existing daemon.toml is invalid or cannot take a [[listen]] block (inline listen array?); not changed"
-        ),
-        ExitOutcome::CustomPaths => anyhow::bail!(
-            "existing daemon.toml uses its own cert, key or authorized_clients paths, which enroll does not manage; \
-             not changed"
-        ),
+        ExitOutcome::PortHeld => anyhow::bail!(refusal(REFUSE_PORT)),
+        ExitOutcome::ConfigInvalid => anyhow::bail!(refusal(REFUSE_INVALID)),
+        ExitOutcome::CustomPaths => anyhow::bail!(refusal(REFUSE_PATHS)),
         ExitOutcome::ConfigChanged => {
             anyhow::bail!("daemon.toml changed on the host during enroll; not overwritten, run enroll again")
         }

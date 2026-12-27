@@ -11,7 +11,7 @@ pub(super) fn default_relay_config() -> Result<PathBuf> {
     Ok(home.join(".config/ych/relay.toml"))
 }
 
-fn toml_string(value: &str) -> String {
+pub(super) fn toml_string(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -140,16 +140,21 @@ fn setup_text(path: &Path, invite: &RelayInvite) -> String {
 /// Insert or replace the [[relay]] block for this invite. Other settings stay.
 pub(super) fn apply_invite(daemon_toml: &Path, invite: &RelayInvite) -> Result<()> {
     let text = std::fs::read_to_string(daemon_toml).with_context(|| format!("read {}", daemon_toml.display()))?;
+    ych_server::pair::write_atomic_private(daemon_toml, &with_invite(&text, invite)?)?;
+    Ok(())
+}
+
+/// `text` of a daemon.toml with the [[relay]] block for this invite.
+pub(super) fn with_invite(text: &str, invite: &RelayInvite) -> Result<String> {
     // A relay-only daemon.toml has no [[listen]] until this block is added,
     // so validate the updated text rather than the old file.
-    let updated = replace_relay_block(&text, invite);
+    let updated = replace_relay_block(text, invite);
     let parsed = ych_server::DaemonConfig::parse(&updated).context("updated daemon.toml is invalid")?;
     ensure!(
         parsed.relay.iter().any(|r| r.url == invite.url && r.room.as_deref() == Some(invite.room.as_str())),
         "could not write the relay block"
     );
-    ych_server::pair::write_atomic_private(daemon_toml, &updated)?;
-    Ok(())
+    Ok(updated)
 }
 
 fn replace_relay_block(text: &str, invite: &RelayInvite) -> String {
