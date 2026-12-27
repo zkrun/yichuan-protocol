@@ -27,16 +27,15 @@ use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-use windows_sys::Win32::System::JobObjects::{IsProcessInJob, TerminateJobObject};
+use windows_sys::Win32::System::JobObjects::TerminateJobObject;
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetExitCodeProcess,
-    InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROC_THREAD_ATTRIBUTE_JOB_LIST, PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-    UpdateProcThreadAttribute, WaitForSingleObject,
+    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, InitializeProcThreadAttributeList,
+    LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+    PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute,
+    WaitForSingleObject,
 };
-use windows_sys::core::BOOL;
 
 use crate::joblog::{STDERR, STDOUT, Writer};
 use crate::windows::{cmdline, job, proc};
@@ -62,26 +61,6 @@ fn test_fail(key: &str) -> bool {
 #[cfg(not(debug_assertions))]
 fn test_fail(_key: &str) -> bool {
     false
-}
-
-/// Whether this process is in any Job Object (`IsProcessInJob(me, NULL)`).
-/// A failed query counts as "in a job" (fail closed).
-#[allow(unsafe_code)]
-fn current_in_job() -> bool {
-    let mut in_job: BOOL = 0;
-    // SAFETY: `GetCurrentProcess` returns this process's pseudo-handle; a
-    // null job handle asks about the current job; `in_job` is a valid out
-    // pointer.
-    let ok = unsafe { IsProcessInJob(GetCurrentProcess(), ptr::null_mut(), &mut in_job) };
-    ok == 0 || in_job != 0
-}
-
-/// Startup check (W-00 decision, card 5b): a shim that breakaway left in an
-/// enclosing job (nested jobs) must start nothing. The debug-only test switch
-/// (`YCH_TEST_SHIM_IN_JOB=1`) allows it because Cargo runs Windows tests in a
-/// job without breakaway.
-fn check_inherited_job(allow_in_job: bool) -> io::Result<()> {
-    if current_in_job() && !allow_in_job { Err(io::Error::other("shim inside an inherited job")) } else { Ok(()) }
 }
 
 struct Spawned {
@@ -364,22 +343,6 @@ fn unterminated(log: &Mutex<Writer>, mask: impl Fn(&str) -> String, child_pid: u
 #[allow(unsafe_code)]
 pub fn run(dir: &Path) -> Result<()> {
     use ych_text::redact::{Policy, Redactor};
-
-    // 5b (spec §12.3 "Job Object"): before creating anything, refuse to run
-    // inside an inherited Job Object. Only the debug test switch allows it.
-    let allow_in_job = cfg!(debug_assertions) && std::env::var_os("YCH_TEST_SHIM_IN_JOB").is_some_and(|v| v == "1");
-    if check_inherited_job(allow_in_job).is_err() {
-        crate::write_json_atomic(
-            &dir.join(EXIT_FILE),
-            &ExitInfo {
-                code: Some(126),
-                error: Some("shim inside an inherited job".to_owned()),
-                end_ms: crate::now_ms(),
-                ..Default::default()
-            },
-        )?;
-        return Ok(());
-    }
 
     let spec: ShimSpec = crate::read_json(&dir.join(crate::SPEC_FILE)).context("read spec.json")?;
     // Rev 4 (spec §12.3, W-00 decision H): pipe stdin and pty are not
@@ -868,18 +831,5 @@ mod tests {
         ] {
             assert_eq!(build_env_block(&bad), Err(126), "invalid environment entry must be 126: {bad:?}");
         }
-    }
-
-    /// Card 5b (spec §12.3 "Job Object"): inside Cargo's Job Object the check
-    /// refuses when the debug test switch is off and allows it when on.
-    #[test]
-    fn shim_in_inherited_job_refuses() {
-        if current_in_job() {
-            let err = check_inherited_job(false).expect_err("switch off must refuse inside a job");
-            assert_eq!(err.to_string(), "shim inside an inherited job");
-        } else {
-            eprintln!("shim_in_inherited_job_refuses: not in a job (Cargo normally runs tests in one)");
-        }
-        assert!(check_inherited_job(true).is_ok(), "the debug test switch must allow the inherited job");
     }
 }

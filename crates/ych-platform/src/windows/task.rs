@@ -3,8 +3,7 @@
 //! Plain std only (no Tokio): a named stop event replaces the SCM stop, a
 //! `daemon.json` record names the running daemon (pid, process start time,
 //! readiness) and the Job Object flags of the task's job are checked at
-//! startup so a job that forbids breakaway fails at install time, not at the
-//! first job.
+//! startup, so the log says when jobs cannot leave it (ADR-0023).
 
 use std::io;
 use std::mem::size_of;
@@ -267,7 +266,7 @@ pub fn job_allows_breakaway(in_job: bool, flags: u32) -> bool {
 
 /// The current process's Job Object limit flags: `Ok(None)` when it is in no
 /// job, `Ok(Some(flags))` when it is in one, and an error when either query
-/// fails (the caller treats failures as "breakaway not allowed").
+/// fails.
 #[allow(unsafe_code)]
 pub fn current_job_flags() -> io::Result<Option<u32>> {
     let mut in_job = 0i32;

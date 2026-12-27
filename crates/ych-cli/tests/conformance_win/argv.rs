@@ -71,12 +71,7 @@ fn base_spec(program: &[&str], cwd: &Path, stdin: ShimStdin, timeout_ms: Option<
 
 fn start_shim_process(dir: &Path, fail_keys: Option<&str>) -> Res<Child> {
     let mut cmd = Command::new(YCH);
-    cmd.arg("shim")
-        .arg(dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .env("YCH_TEST_SHIM_IN_JOB", "1");
+    cmd.arg("shim").arg(dir).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
     if let Some(keys) = fail_keys {
         cmd.env("YCH_TEST_SHIM_FAIL", keys);
     }

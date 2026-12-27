@@ -741,25 +741,18 @@ fn run_task_mode_inner(config_path: &Path) -> Result<ExitCode> {
     let state_dir = account::normalize_path(&cfg.state_dir)?;
     acl::prepare_private_root(&state_dir)?;
     service::redirect_stderr_to_log(&state_dir)?;
-    // Debug hook for conformance tests: fail the `ready: true` write and skip
-    // the Job check (the test runs inside CI's job object).
+    // Debug hook for conformance tests: fail the `ready: true` write.
     #[cfg(debug_assertions)]
     let fail_ready_write = std::env::var_os("YCH_TEST_FAIL_DAEMON_READY").is_some();
     #[cfg(not(debug_assertions))]
     let fail_ready_write = false;
-    if !fail_ready_write {
-        match task::current_job_flags() {
-            Ok(None) => {}
-            Ok(Some(flags)) if task::job_allows_breakaway(true, flags) => {}
-            Ok(Some(flags)) => {
-                eprintln!("ychd: the scheduled task's job forbids breakaway (limit flags 0x{flags:x})");
-                return Ok(ExitCode::from(1));
-            }
-            Err(e) => {
-                eprintln!("ychd: the scheduled task's job forbids breakaway (limit flags query failed: {e})");
-                return Ok(ExitCode::from(1));
-            }
+    // Jobs that cannot leave the task's job run inside it (ADR-0023).
+    match task::current_job_flags() {
+        Ok(Some(flags)) if !task::job_allows_breakaway(true, flags) => {
+            eprintln!("ychd: the scheduled task's job forbids breakaway (limit flags 0x{flags:x}); jobs run inside it");
         }
+        Ok(_) => {}
+        Err(e) => eprintln!("ychd: cannot read the scheduled task's job limits: {e}"),
     }
     let pid = std::process::id();
     let start = proc::process_start(pid).ok_or_else(|| anyhow!("cannot read the daemon process start time"))?;

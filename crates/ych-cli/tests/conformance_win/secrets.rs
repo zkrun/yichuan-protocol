@@ -477,7 +477,6 @@ fn shim_rejects_public_secret() -> R {
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
-        .env("YCH_TEST_SHIM_IN_JOB", "1")
         .spawn()?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(&[0u8; 32])?;
