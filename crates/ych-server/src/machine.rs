@@ -80,7 +80,11 @@ fn current_redactor(jobs: &JobStore) -> ApiResult<Arc<Redactor>> {
 #[cfg_attr(target_os = "macos", allow(unreachable_code))]
 fn collect(redactor: &Redactor, fallback_host: &str, deadline: Instant) -> HostInfoResult {
     #[cfg(target_os = "macos")]
-    return macos::collect(fallback_host, deadline);
+    {
+        // Nothing there comes from a log, so there is nothing to mask.
+        let _ = redactor;
+        return macos::collect(fallback_host, deadline);
+    }
     let mut notes = Vec::new();
 
     let host = match read_trimmed("/proc/sys/kernel/hostname") {
