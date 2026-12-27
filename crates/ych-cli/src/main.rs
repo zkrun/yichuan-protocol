@@ -474,7 +474,10 @@ enum Cmd {
     /// Call any op with JSON args from stdin; prints the JSON response
     Call { host: String, op: String },
     /// Diagnose proxy, DNS, TLS pinning, whoami, clock skew and hello cache
-    Doctor { host: String },
+    Doctor {
+        /// May be left out if the config has only one host
+        host: Option<String>,
+    },
     /// Resolve unfinished mutating requests recorded by this client
     Pending {
         /// Only query this host (default: every host in the config)
@@ -1609,6 +1612,13 @@ async fn run(cli: Cli) -> Result<u8> {
         }
         Cmd::Doctor { host } => {
             let cfg = load_client_config(&cli)?;
+            let known: Vec<&String> = cfg.hosts.keys().collect();
+            let host = match (host, known.as_slice()) {
+                (Some(host), _) => host,
+                (None, [only]) => *only,
+                (None, []) => bail!("no hosts in the client config; connect one with ych join"),
+                (None, _) => bail!("the config has several hosts; name one: ych doctor HOST (ych hosts lists them)"),
+            };
             doctor::run(&cfg, host).await
         }
         Cmd::Pending { host } => run_pending(&cli, host.as_deref()).await,

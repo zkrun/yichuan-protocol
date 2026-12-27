@@ -146,7 +146,7 @@ impl Code {
 const INSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/zkrun/yichuan-protocol/main/deploy/install.sh | sh";
 /// Has the commands for Windows; the heading must stay valid for old versions.
 const README_CONNECT: &str = "https://github.com/zkrun/yichuan-protocol#connect-a-host";
-const TUNNEL_GUIDE: &str = "https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md";
+const TUNNEL_GUIDE: &str = "https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md";
 
 /// Who can connect to an address, as far as the address itself tells.
 #[derive(Debug, PartialEq, Eq)]
@@ -431,11 +431,13 @@ fn public_url(url: &str) -> Result<String> {
 fn bearer_listener(cfg: &ych_server::DaemonConfig) -> Result<std::net::SocketAddr> {
     let own =
         cfg.listen.iter().find(|l| enroll::plain_bearer(l)).or(cfg.listen.iter().find(|l| l.auth == AuthMode::Bearer));
-    Ok(own.context("this host has no bearer listener; run `ych up --url URL`, or see deploy/cloudflare.md")?.addr)
+    Ok(own.context("this host has no bearer listener; run `ych up --url URL`, or see deploy/funnel.md")?.addr)
 }
 
 /// Whether `url` leads to a daemon: ychd answers 401 without a token. Only a
-/// hint: a wrong host is found by `ych join`, which compares the host id.
+/// hint: a wrong host is found by `ych join`, which compares the host id, and
+/// a host may see its own public name differently. With Tailscale Funnel it is
+/// a tailnet address there, where another web server may answer (trial T-03).
 async fn leads_to_a_daemon(url: &str) -> bool {
     let entry = HostEntry { url: url.to_owned(), ..HostEntry::default() };
     let cfg = ClientConfig {
@@ -467,7 +469,10 @@ pub(super) async fn pair(cli: &super::Cli, opts: &PairOptions) -> Result<u8> {
             let own = bearer_listener(&cfg)?;
             if !leads_to_a_daemon(&url).await {
                 eprintln!(
-                    "warning: {url} does not lead to this host yet; forward it to http://{own} before the agent joins."
+                    "note: could not confirm from this host that {url} leads to ych. That is normal with Tailscale \
+                     Funnel, and before the forwarding to http://{own} is set up.\n\
+                     To be sure, open {url}/v1/whoami on a device outside your network, such as a phone \
+                     without Wi-Fi and Tailscale: it must answer \"unauthorized\"."
                 );
             }
             (url, String::new())

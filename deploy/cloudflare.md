@@ -8,6 +8,9 @@ Placeholders: `<domain>` is your zone, `<host>` is `mini` / `oci` / `win`.
 agent ──HTTPS──▶ Cloudflare edge ──tunnel──▶ cloudflared ──HTTP──▶ ychd 127.0.0.1:7023 (bearer, tls = false)
 ```
 
+Without a platform that attaches the token, and without your own domain,
+[Tailscale Funnel](funnel.md) is simpler.
+
 TLS ends at Cloudflare; the client checks the machine with `Ych-Expected-Host`
 (ADR-0010) instead of a pinned key.
 

@@ -49,7 +49,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 
 ## 进度
 
-还在早期：版本 0.4.2。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
+还在早期：版本 0.4.3。Linux 和 Windows（x86_64）有[编译好的文件](https://github.com/zkrun/yichuan-protocol/releases)，其他系统需要自己编译。
 
 | 主机 | 状态 |
 |---|---|
@@ -67,7 +67,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 - 协议：[spec/spec.md](spec/spec.md)（英文）。设计决定：[docs/adr/](docs/adr/)（英文）。
 - 自己写客户端：[docs/client.md](docs/client.md)（英文，用 `curl` 讲解）和一个很小的
   [Python 示例](examples/python/ych_core.py)。
-- 部署：[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[中继](deploy/relay.md)（英文）、
+- 部署：[Tailscale Funnel](deploy/funnel.zh-CN.md)、[Cloudflare Tunnel](deploy/cloudflare.md)（英文）、[中继](deploy/relay.md)（英文）、
   [Windows](deploy/windows.md)。
 - 参与开发：[AGENTS.md](AGENTS.md) 和 [STATUS.md](STATUS.md)。
 - 设计笔记：[docs/design/](docs/design/)。
@@ -83,7 +83,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 | 回答 | 路线 |
 |---|---|
 | 自己的电脑或服务器，能装软件 | Tailscale：两边都装好，登录同一个账号。用 `tailscale status` 检查这台电脑，没装好就带使用者装 |
-| 网页版 AI 或云端沙箱，装不了 Tailscale | HTTPS 隧道：先说明要有自己的域名和 Cloudflare 账号，沙箱也要允许访问这个域名 |
+| 网页版 AI 或云端沙箱，装不了 Tailscale | [Tailscale Funnel](deploy/funnel.zh-CN.md)：只有这台电脑要装 Tailscale。先说明它会在公网开一个入口，没有令牌的人用不了；沙箱也要允许访问 `*.ts.net` |
 | 不清楚 | 请使用者把这句话发给那个 agent，再把回答拿回来：“你运行命令的机器能装 Tailscale 吗？能访问任意 HTTPS 网址吗？文件会保留到下次对话吗？” |
 
 - 不能运行命令，或访问不了外部网址的 agent，两条路都接不上，直接告诉使用者。
@@ -106,7 +106,7 @@ Linux 主机上运行一条命令，把它打印的信发给 agent，就这两�
    |---|---|
    | 两边在同一个 Tailscale 网络（最省事）或同一个内网 | `up` |
    | 主机有公网地址，能在防火墙和云控制台放行 TCP 7022 | `up --addr 公网地址` |
-   | 主机开不了端口，或 agent 只能访问 HTTPS | [先设好隧道](deploy/cloudflare.md)，再用 `up --url https://…` |
+   | 主机开不了端口，或 agent 只能访问 HTTPS | [先开 Funnel](deploy/funnel.zh-CN.md)，或用自己的域名设好 [Cloudflare 隧道](deploy/cloudflare.md)，再用 `up --url https://…` |
    | 两边都不能接受连接，但你有一台两边都连得到的服务器 | 在那台服务器上[架一个中继](deploy/relay.md)，再用 `up --relay …` |
 
    云主机自己看到的往往只是内网地址，外面的机器连不上；这时 `ych up` 会提醒你。
@@ -165,7 +165,8 @@ cargo install --locked --path crates/ych-cli
 一条 `ych enroll demo --via-ssh me@server` 就够了。它把本机的 `ych` 传过去；本机不是 Linux，或者
 两边 CPU 架构不同时，从 [Releases](https://github.com/zkrun/yichuan-protocol/releases) 下载主机对应的文件，加上 `--binary 文件`。
 
-只能访问 HTTPS 的沙箱见 [deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
+只能访问 HTTPS 的沙箱见 [deploy/funnel.zh-CN.md](deploy/funnel.zh-CN.md)；凭证由平台附上的，见
+[deploy/cloudflare.md](deploy/cloudflare.md)（英文）。
 
 ### Windows 主机
 
@@ -201,8 +202,9 @@ Windows 10/11（x86_64）。Windows 上没有 `ych up`，分四步；前三步�
    `status` 应显示 `"ready":true`。以后再接一个 agent，只运行最后一行。
 4. 把信发给要连进来的 agent。
 
-**用不了 Tailscale：** 第 3 步换成 HTTPS 隧道，需要你自己的域名和 Cloudflare 账号。按
-[deploy/windows.md](deploy/windows.md) 的 cloudflared 一节把公网地址转到 `http://127.0.0.1:7023`，再运行
+**agent 的机器装不了 Tailscale：** 第 3 步换成 [Tailscale Funnel](deploy/funnel.zh-CN.md)，只有这台电脑要装
+Tailscale，不用域名。**两边都不用 Tailscale：** 用自己的域名和 Cloudflare 账号，按
+[deploy/windows.md](deploy/windows.md) 的 cloudflared 一节设好隧道，再运行
 `& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://你的隧道地址`。
 
 作业用不了 Windows 里保存的登录凭据，例如 Git Credential Manager；原因和其他限制见

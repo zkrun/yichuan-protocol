@@ -56,7 +56,7 @@ such as git, rsync and Ansible, or when you do not want another daemon.
 
 ## Status
 
-Early: version 0.4.2. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
+Early: version 0.4.3. [Prebuilt binaries](https://github.com/zkrun/yichuan-protocol/releases)
 for Linux and Windows (x86_64); other systems build from source.
 
 | Host | State |
@@ -78,7 +78,8 @@ host.
 - Protocol: [spec/spec.md](spec/spec.md). Decisions: [docs/adr/](docs/adr/).
 - Your own client: [docs/client.md](docs/client.md) with `curl` and a small
   [Python example](examples/python/ych_core.py).
-- Deployment: [Cloudflare Tunnel](deploy/cloudflare.md), [relay](deploy/relay.md),
+- Deployment: [Tailscale Funnel](deploy/funnel.md),
+  [Cloudflare Tunnel](deploy/cloudflare.md), [relay](deploy/relay.md),
   [Windows](deploy/windows.md).
 - Contributors: [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).
 - Design notes (Chinese): [docs/design/](docs/design/).
@@ -96,7 +97,7 @@ what the user has to do, and begin once they agree.
 | Answer | Route |
 |---|---|
 | Their own computer or server, where software can be installed | Tailscale on both machines, signed in to the same account. Check this computer with `tailscale status`; if it is not ready, help the user set it up |
-| A web AI or a cloud sandbox without Tailscale | HTTPS tunnel. Say first that it needs their own domain and a Cloudflare account, and that the sandbox must be allowed to reach that domain |
+| A web AI or a cloud sandbox without Tailscale | [Tailscale Funnel](deploy/funnel.md): only this computer needs Tailscale. Say first that it opens one entrance to the internet, which nobody can use without a token, and that the sandbox must be allowed to reach `*.ts.net` |
 | Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
 
 - An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.
@@ -125,7 +126,7 @@ needs systemd, and you need `sudo` there.
    |---|---|
    | Both on the same tailnet (easiest) or the same local network | `up` |
    | The host has a public address, and you can open TCP port 7022 in its firewall and cloud rules | `up --addr PUBLIC_ADDRESS` |
-   | No port can be opened, or the agent can only use HTTPS | [set up a tunnel](deploy/cloudflare.md), then `up --url https://…` |
+   | No port can be opened, or the agent can only use HTTPS | [open a Funnel](deploy/funnel.md), or a [Cloudflare tunnel](deploy/cloudflare.md) with your own domain, then `up --url https://…` |
    | Neither side accepts connections, and you have a server that both can reach | [run a relay](deploy/relay.md) there, then `up --relay …` |
 
    A cloud host often knows only its private address, which machines outside cannot
@@ -192,7 +193,8 @@ both. It sends its own executable; if the client is not Linux, or the CPU differ
 download the file for the host from
 [Releases](https://github.com/zkrun/yichuan-protocol/releases) and add `--binary FILE`.
 
-Sandboxes that can only send HTTPS: [deploy/cloudflare.md](deploy/cloudflare.md).
+Sandboxes that can only send HTTPS: [deploy/funnel.md](deploy/funnel.md). On a platform that
+attaches the credentials itself: [deploy/cloudflare.md](deploy/cloudflare.md).
 
 ### Windows host
 
@@ -232,9 +234,10 @@ host can do the first three.
    `status` should show `"ready":true`. For one more agent, run only the last line.
 4. Send the letter to the agent that will connect.
 
-**Without Tailscale:** use an HTTPS tunnel in step 3; it needs your own domain and a
-Cloudflare account. Follow the cloudflared section of [deploy/windows.md](deploy/windows.md)
-(Chinese) to forward a public address to `http://127.0.0.1:7023`, then run
+**If the agent's machine cannot install Tailscale:** do [Tailscale Funnel](deploy/funnel.md)
+instead of step 3. Only this computer needs Tailscale, and no domain. **Without Tailscale on
+either side,** use your own domain with Cloudflare: follow the cloudflared section of
+[deploy/windows.md](deploy/windows.md) (Chinese), then run
 `& "$env:LOCALAPPDATA\Programs\ych\ych.exe" pair --url https://YOUR_TUNNEL_ADDRESS`.
 
 Jobs cannot use logins saved in Windows, such as Git Credential Manager. For the reason and

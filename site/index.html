@@ -266,7 +266,7 @@ Your machine must be in my tailnet.
       <h3>先准备好</h3>
       <ul>
         <li>主机是 Windows 10/11（x86_64），或带 systemd 的 Linux，你有管理员权限或能用 <code>sudo</code></li>
-        <li>agent 的机器能装 Tailscale 最省事，两边登录同一个账号就行；装不了就走 HTTPS 隧道，目前要有自己的域名</li>
+        <li>主机装好 Tailscale，不用域名。agent 的机器也能装最省事；装不了，就用 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.zh-CN.md">Tailscale Funnel</a> 开一个公网入口</li>
       </ul>
       <p>Windows 主机能跑作业、改文件，暂不支持交互输入。其他连接方式见 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/README.zh-CN.md#接上一台主机">README</a>。</p>
     </div>

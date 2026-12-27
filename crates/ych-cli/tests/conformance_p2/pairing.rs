@@ -377,6 +377,38 @@ fn pair_warns_about_a_private_address() -> R {
     Ok(())
 }
 
+/// Trial T-03: behind Tailscale Funnel the host cannot reach its own public
+/// address. The letter is printed all the same, with a way to check it.
+#[test]
+fn pair_says_when_it_cannot_confirm_the_url() -> R {
+    let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
+    let good = format!("http://127.0.0.1:{}", h.bearer_port.ok_or("no bearer port")?);
+    for (url, noted) in [("http://127.0.0.1:1", true), (good.as_str(), false)] {
+        let out = h.ych_local(&["pair", "--url", url])?;
+        assert!(out.status.success() && text(&out).contains("ych join ychp1,"), "{}", text(&out));
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(err.contains("could not confirm"), noted, "{err}");
+        assert_eq!(err.contains(&format!("{url}/v1/whoami")), noted, "{err}");
+    }
+    Ok(())
+}
+
+/// Without a name `ych doctor` takes the only host, and never guesses.
+#[test]
+fn doctor_finds_the_only_host() -> R {
+    let h = Harness::start()?;
+    let dir = new_dir(&h, "doctor")?;
+    let out = client(&dir, &["join", &code(&h, &[])?])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let out = client(&dir, &["doctor"])?;
+    assert!(out.status.success() && text(&out).contains("whoami"), "{}", text(&out));
+    let out = client(&dir, &["join", &code(&h, &[])?, "--as", "second"])?;
+    assert!(out.status.success(), "{}", text(&out));
+    let out = client(&dir, &["doctor"])?;
+    assert!(!out.status.success() && text(&out).contains("ych doctor HOST"), "{}", text(&out));
+    Ok(())
+}
+
 #[test]
 fn join_with_a_token_keeps_the_role() -> R {
     let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
