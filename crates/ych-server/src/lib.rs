@@ -40,7 +40,7 @@ mod opget;
 pub mod pair;
 #[allow(dead_code)]
 mod routes;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(unix, windows))]
 pub mod secrets;
 pub mod session;
 mod wait;
@@ -316,7 +316,7 @@ async fn handle_authorized(state: &State, client: &AuthorizedClient, req: Reques
     // Spec §5.10, §14: right after authentication, before the other checks,
     // reload the registered secrets (bounded by 1 s). Every later answer,
     // check failures included, leaves through the single masked exit below.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     {
         const REFRESH_LIMIT: Duration = Duration::from_secs(1);
         #[cfg(debug_assertions)]
@@ -341,7 +341,7 @@ async fn handle_authorized(state: &State, client: &AuthorizedClient, req: Reques
             None => response,
         }
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     handle(state, client, req, started).await
 }
 

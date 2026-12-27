@@ -1,4 +1,4 @@
-//! Linux helpers for spec §12.7. No password in argv, environment or helper scripts.
+//! Unix helpers for spec §12.7. No password in argv, environment or helper scripts.
 use nix::libc;
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};

@@ -406,6 +406,19 @@ fn env_delta(capture: &Capture, launch: &BTreeMap<String, String>) -> BTreeMap<S
     delta
 }
 
+/// The shell whose login files set up the account's environment.
+#[cfg(not(target_os = "macos"))]
+fn login_shell() -> String {
+    "bash".into()
+}
+
+/// On macOS accounts use zsh unless told otherwise; Homebrew and others put
+/// their PATH into `~/.zprofile`, which bash does not read.
+#[cfg(target_os = "macos")]
+fn login_shell() -> String {
+    std::env::var("SHELL").ok().filter(|s| s.ends_with("/bash")).unwrap_or_else(|| "/bin/zsh".into())
+}
+
 /// Capture the login environment once with `bash -lc 'env -0'`, bounded by
 /// `LOGIN_CAPTURE_TIMEOUT`. Returns `None` on any failure so the caller can
 /// fall back to the daemon environment.
@@ -413,7 +426,7 @@ async fn capture_login_env(home: &Path) -> Option<BTreeMap<String, String>> {
     use std::process::Stdio;
     use tokio::io::AsyncReadExt;
 
-    let mut cmd = tokio::process::Command::new("bash");
+    let mut cmd = tokio::process::Command::new(login_shell());
     cmd.arg("-lc").arg("env -0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
     if home.is_dir() {
         cmd.current_dir(home);

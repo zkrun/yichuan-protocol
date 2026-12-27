@@ -297,13 +297,13 @@ impl Journal {
     }
 
     fn mask(&self) -> ApiResult<Redactor> {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(unix, windows))]
         let secrets = {
             let state = self.dir.parent().ok_or_else(|| internal("state"))?;
             let _dir = ych_platform::secret_store::private_dir(state).map_err(internal)?;
             ych_platform::secret_store::registered(state).map_err(internal)?
         };
-        #[cfg(not(any(target_os = "linux", windows)))]
+        #[cfg(not(any(unix, windows)))]
         let secrets = Vec::new();
         Ok(Redactor::new(&secrets, &self.mask_key.0))
     }

@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(String::from_utf8_lossy(&out.stdout), "out:arg-1\n");
         assert!(out.stderr.is_empty(), "wrapper wrote to stderr: {}", String::from_utf8_lossy(&out.stderr));
         let cap = read_capture(&dir).expect("capture written");
-        assert_eq!(cap.cwd, "/tmp");
+        assert_eq!(cap.cwd, if cfg!(target_os = "macos") { "/private/tmp" } else { "/tmp" });
         assert_eq!(cap.env.get("YCH_TEST_STICKY").map(String::as_str), Some("a b"));
         assert!(!cap.env.contains_key("YCH_TEST_GONE"));
         let _ = std::fs::remove_dir_all(&dir);

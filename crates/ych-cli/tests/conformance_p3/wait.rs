@@ -685,6 +685,10 @@ fn pid_gone_including_zombie() -> R {
     child.kill()?;
     let until = Instant::now() + Duration::from_secs(3);
     loop {
+        #[cfg(target_os = "macos")]
+        if Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output()?.stdout.starts_with(b"Z") {
+            break;
+        }
         let stat = fs::read(format!("/proc/{pid}/stat")).unwrap_or_default();
         let zombie = stat.iter().rposition(|&b| b == b')').is_some_and(|close| {
             stat[close + 1..].iter().find(|b| !b.is_ascii_whitespace()).is_some_and(|&b| b == b'Z')

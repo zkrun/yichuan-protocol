@@ -132,6 +132,16 @@ fn open_regular(abs: &Path) -> ApiResult<File> {
 
 #[cfg(not(target_os = "linux"))]
 fn open_regular(abs: &Path) -> ApiResult<File> {
+    // No O_PATH here: look at the type first, and open without blocking in
+    // case a FIFO took the file's place in between.
+    #[cfg(target_os = "macos")]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        const O_NONBLOCK: i32 = 0x4;
+        reject_non_regular(&std::fs::metadata(abs).map_err(map_io)?)?;
+        std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(abs).map_err(map_io)?
+    };
+    #[cfg(not(target_os = "macos"))]
     let file = File::open(abs).map_err(map_io)?;
     let meta = file.metadata().map_err(map_io)?;
     reject_non_regular(&meta)?;
@@ -463,7 +473,7 @@ fn resolve_encoding(bytes: &[u8], requested: Option<TextEncoding>) -> ApiResult<
 }
 
 fn load_secrets(state_dir: &Path) -> ApiResult<Vec<String>> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     {
         use ych_platform::secret_store;
         let _dir = secret_store::private_dir(state_dir)
@@ -471,7 +481,7 @@ fn load_secrets(state_dir: &Path) -> ApiResult<Vec<String>> {
         secret_store::registered(state_dir)
             .map_err(|_| ErrorBody::new(ErrorCode::Internal, "cannot load private secrets"))
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = state_dir;
         Ok(Vec::new())

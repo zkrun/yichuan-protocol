@@ -129,7 +129,7 @@ impl JobStore {
         for (k, v) in NONINTERACTIVE_ENV {
             env.insert((*k).into(), (*v).into());
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         ych_platform::shim::sudo::environment(&self.state_dir.canonicalize().map_err(internal)?, &mut env)
             .map_err(internal)?;
         for (k, v) in args.env.iter().flatten() {

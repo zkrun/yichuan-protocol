@@ -322,7 +322,7 @@ mod tests {
         assert!(idx6.is_file());
         assert!(state_dir.join("jobs/next").is_file());
 
-        let store = JobStore::new(&state_dir, PathBuf::from("/bin/true"), b"test-key")?;
+        let store = JobStore::new(&state_dir, PathBuf::from("/bin/sh"), b"test-key")?;
         assert_eq!(store.lookup_exec_key("SHA256:testclient", &ulid_key(1)).expect("lookup j1"), None);
         assert_eq!(store.lookup_exec_key("SHA256:testclient", &ulid_key(2)).expect("lookup j2"), None);
         assert_eq!(store.lookup_exec_key("SHA256:testclient", &ulid_key(3)).expect("lookup j3"), Some("j3".into()));

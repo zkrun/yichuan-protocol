@@ -1,14 +1,20 @@
 //! Process liveness and signalling.
 //!
 //! A pid alone is not an identity: it can be reused. We always pair it with
-//! the process start time (Linux: field 22 of `/proc/<pid>/stat`).
+//! the process start time (Linux: field 22 of `/proc/<pid>/stat`;
+//! macOS: libproc, see `proc/macos.rs`).
 
+#[cfg(not(target_os = "macos"))]
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
 pub use session::*;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
 
 /// Process start time in clock ticks since boot, or `None` if the process does
 /// not exist or is a zombie.
@@ -45,7 +51,7 @@ fn read_start(pid: u32, allow_zombie: bool) -> Option<u64> {
     fields.nth(18)?.parse().ok() // field 22
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn start_time(_pid: u32) -> Option<u64> {
     None
 }
@@ -56,7 +62,7 @@ pub fn leader_start(pid: u32) -> Option<u64> {
     read_start(pid, true)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn leader_start(_pid: u32) -> Option<u64> {
     None
 }
@@ -112,12 +118,12 @@ pub fn child_exited(pid: u32) -> bool {
     matches!(waitid(Id::Pid(nix::unistd::Pid::from_raw(raw)), flags), Ok(status) if status != WaitStatus::StillAlive)
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 pub fn wait_exit_unreaped(_pid: u32) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 pub fn child_exited(_pid: u32) -> bool {
     false
 }
@@ -462,7 +468,7 @@ pub fn count_group_members(pgid: u32, deadline: Instant) -> Option<u32> {
 /// `Some(true)` while at least one process belongs to process group `pgid`
 /// (other Unix targets have no `/proc`; zombies are reaped by init). This
 /// is a single `killpg(0)` check, so it always has a result.
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 pub fn group_alive(pgid: u32, _deadline: Instant) -> Option<bool> {
     use nix::errno::Errno;
     use nix::sys::signal::killpg;
@@ -472,7 +478,7 @@ pub fn group_alive(pgid: u32, _deadline: Instant) -> Option<bool> {
 }
 
 /// Best-effort count on other Unix targets: 1 if the group is alive, else 0.
-#[cfg(all(unix, not(target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
 pub fn count_group_members(pgid: u32, deadline: Instant) -> Option<u32> {
     group_alive(pgid, deadline).map(u32::from)
 }

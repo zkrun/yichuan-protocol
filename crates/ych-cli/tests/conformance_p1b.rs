@@ -768,6 +768,9 @@ fn cursor_behind_reports_dropped() -> R {
     Ok(())
 }
 
+/// Where a shell finds itself after `cd /tmp`: a symlink on macOS.
+const TMP: &str = if cfg!(target_os = "macos") { "/private/tmp" } else { "/tmp" };
+
 /// Spec §10 + acceptance A2: `sh` mode merges cd and exported environment
 /// (a venv activation) into the session; the next call sees the new cwd and
 /// `python` resolves to the venv's interpreter.
@@ -790,7 +793,7 @@ fn sticky_cd_and_venv() -> R {
     assert_eq!(first["state"], "exited", "{first}");
     assert_eq!(first["exit"]["code"], 0, "{first}");
     let sticky = first.get("sticky").ok_or_else(|| format!("sticky missing after cd/activate: {first}"))?;
-    assert_eq!(sticky["cwd"], "/tmp/测试 目录", "{first}");
+    assert_eq!(sticky["cwd"], format!("{TMP}/测试 目录"), "{first}");
     let changed = string_list(&sticky["env"]).ok_or_else(|| format!("sticky.env is not a string list: {first}"))?;
     assert!(changed.iter().any(|n| n == "PATH"), "PATH change must be reported: {sticky}");
     assert!(changed.iter().any(|n| n == "VIRTUAL_ENV"), "VIRTUAL_ENV change must be reported: {sticky}");
@@ -806,12 +809,12 @@ fn sticky_cd_and_venv() -> R {
     assert_eq!(second["state"], "exited", "{second}");
     assert_eq!(second["exit"]["code"], 0, "{second}");
     let prefix = second["out"]["view"].as_str().unwrap_or_default().trim();
-    assert_eq!(prefix, "/tmp/测试 目录/.venv", "second call must run inside the activated venv: {second}");
+    assert!(prefix.ends_with("/tmp/测试 目录/.venv"), "second call must run inside the activated venv: {second}");
     assert!(second.get("sticky").is_none(), "an unchanged environment must not commit sticky: {second}");
 
     let snap = h.call("session.get", &serde_json::json!({"name": "main"}))?;
     assert_eq!(snap["name"], "main", "{snap}");
-    assert_eq!(snap["cwd"], "/tmp/测试 目录", "{snap}");
+    assert_eq!(snap["cwd"], format!("{TMP}/测试 目录"), "{snap}");
     let env = string_list(&snap["env"]).ok_or_else(|| format!("snapshot env is not a string list: {snap}"))?;
     assert!(env.iter().any(|n| n == "PATH") && env.iter().any(|n| n == "VIRTUAL_ENV"), "{snap}");
     assert!(snap.get("base_env").is_none(), "base environment must never be exposed: {snap}");
@@ -861,12 +864,12 @@ fn sticky_only_within_first_wait() -> R {
     )?;
     assert_eq!(quick["state"], "exited", "{quick}");
     let sticky = quick.get("sticky").ok_or_else(|| format!("sticky missing within first wait: {quick}"))?;
-    assert_eq!(sticky["cwd"], "/tmp", "{quick}");
+    assert_eq!(sticky["cwd"], TMP, "{quick}");
     let changed = string_list(&sticky["env"]).ok_or("sticky.env is not a string list")?;
     assert!(changed.iter().any(|n| n == "YCH_OK_STICKY"), "{sticky}");
     let quick_job = quick["job"].as_str().ok_or("job id")?.to_owned();
     let applied = h.call("session.get", &serde_json::json!({"name": "s"}))?;
-    assert_eq!(applied["cwd"], "/tmp", "{applied}");
+    assert_eq!(applied["cwd"], TMP, "{applied}");
     assert!(env_names_contain(&applied, "YCH_OK_STICKY"), "{applied}");
 
     // Change the session back, then re-observe the already-finished job:
@@ -912,7 +915,7 @@ fn sticky_only_within_first_wait() -> R {
     assert_eq!(local["state"], "exited", "{local}");
     assert!(local.get("sticky").is_none(), "unchanged launch state must not be sticky: {local}");
     let view = local["out"]["view"].as_str().unwrap_or_default();
-    assert!(view.contains("cwd=/tmp") && view.contains("env=local"), "{view}");
+    assert!(view.contains(&format!("cwd={TMP} ")) && view.contains("env=local"), "{view}");
     let after_local = h.call("session.get", &serde_json::json!({"name": "s"}))?;
     assert_eq!(after_local["cwd"], initial_cwd, "{after_local}");
     assert!(!env_names_contain(&after_local, "YCH_LOCAL_ONLY"), "{after_local}");
@@ -1846,7 +1849,15 @@ mod reap_background {
         Err(format!("no pid in job output: {view:?}").into())
     }
 
+    /// True if ps shows a live (non-zombie) process with `pid`.
+    #[cfg(target_os = "macos")]
+    fn pid_alive(pid: u32) -> bool {
+        let out = Command::new("/bin/ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().expect("run ps");
+        !out.stdout.is_empty() && !out.stdout.starts_with(b"Z")
+    }
+
     /// True if /proc shows a live (non-zombie) process with `pid`.
+    #[cfg(not(target_os = "macos"))]
     fn pid_alive(pid: u32) -> bool {
         let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
         let Some(end) = stat.rfind(')') else { return false };
@@ -1952,7 +1963,8 @@ mod reap_background {
     fn inherited_pipe_does_not_hang() -> R {
         let h = Harness::start(30)?;
         let host_dir = h.dir.path().join("host");
-        let script = "setsid sleep 30 & p=$!; echo $p > holder.pid; sleep 0.3; exit 0\n";
+        let setsid = if cfg!(target_os = "macos") { "perl -MPOSIX -e 'setsid; exec @ARGV'" } else { "setsid" };
+        let script = &format!("{setsid} sleep 30 & p=$!; echo $p > holder.pid; sleep 0.3; exit 0\n");
         let started = Instant::now();
         let v = h.call("exec", &serde_json::json!({ "sh": script, "cwd": host_dir, "wait_ms": 10000 }))?;
         let elapsed = started.elapsed();
