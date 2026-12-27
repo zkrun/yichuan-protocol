@@ -280,7 +280,9 @@ fn cleanup_after_main_exit() -> R {
     assert_eq!(v["exit"]["code"], 0, "{v}");
     let stopped = v["stopped"].as_u64().ok_or_else(|| format!("cleanup must report stopped: {v}"))?;
     assert!(stopped >= 1, "stopped must count the background processes: {v}");
-    assert!(elapsed < Duration::from_secs(5), "cleanup did not finish within 5 s: {elapsed:?}");
+    // Without cleanup the background ping runs for 29 s. The time includes
+    // starting the CLI: a busy CI machine took 6.8 s (PR #28).
+    assert!(elapsed < Duration::from_secs(10), "cleanup did not finish within 10 s: {elapsed:?}");
     // The background ping really ran (its redirected output became non-empty)
     // and really stopped: after the exit record, the file does not grow for
     // 2.5 s (ping writes a line every second while alive).

@@ -52,6 +52,9 @@ use session::SessionStore;
 
 /// Maximum JSON request body.
 const MAX_BODY: usize = 1024 * 1024;
+/// Connections at once: this many for key mode (relay included), and as many
+/// for each bearer listener.
+const MAX_CONNECTIONS: usize = 64;
 
 #[derive(Debug)]
 pub(crate) struct State {
@@ -63,6 +66,7 @@ pub(crate) struct State {
     /// Per-path locks for file changes (spec §17.1).
     #[allow(dead_code)]
     pub(crate) locks: Arc<fs::lock::PathLocks>,
+    /// Places for key mode; a bearer listener has its own.
     connections: Arc<tokio::sync::Semaphore>,
     pub(crate) pairing: pair::Pairing,
 }
@@ -165,7 +169,7 @@ where
         None => std::env::current_exe()?,
     };
     let state = Arc::new(State {
-        connections: Arc::new(tokio::sync::Semaphore::new(64)),
+        connections: Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS)),
         pairing: pair::Pairing::new(cfg.authorized_clients.clone(), cfg.tokens_path(), clients),
         name: cfg.name.clone(),
         jobs: Arc::new(JobStore::new(&cfg.state_dir, shim_exe, identity.key_pem.as_bytes())?),
@@ -549,6 +553,9 @@ async fn serve_bearer(
     tokens_path: Arc<std::path::PathBuf>,
     state: Arc<State>,
 ) -> Result<()> {
+    // Its own places: this listener is often open to the internet (Funnel,
+    // tunnel), and a flood there must not lock out key mode.
+    let connections = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     loop {
         let (tcp, _peer) = match listener.accept().await {
             Ok(pair) => pair,
@@ -558,7 +565,7 @@ async fn serve_bearer(
                 continue;
             }
         };
-        let Ok(permit) = state.connections.clone().try_acquire_owned() else { continue };
+        let Ok(permit) = connections.clone().try_acquire_owned() else { continue };
         let acceptor = acceptor.clone();
         let tokens_path = Arc::clone(&tokens_path);
         let state = Arc::clone(&state);
