@@ -197,9 +197,13 @@ enum Cmd {
     },
     /// Install ychd over SSH and pin its host certificate
     Enroll(enroll::Options),
-    /// On a Linux host: install the daemon as a service and make a code for one agent
-    #[cfg(target_os = "linux")]
+    /// On the host: install the daemon as a service and make a code for one agent
+    #[cfg(any(target_os = "linux", windows))]
     Up(pairing::UpOptions),
+    /// Internal (ych up): the part that needs administrator rights
+    #[cfg(windows)]
+    #[command(hide = true)]
+    UpElevated(pairing::windows::ElevatedOptions),
     /// On the host: make a one-time code that lets one agent connect
     Pair(pairing::PairOptions),
     /// On the host: list who can use it
@@ -1098,8 +1102,10 @@ async fn run(cli: Cli) -> Result<u8> {
             Ok(1)
         }
         Cmd::Enroll(opts) => enroll::run(&cli, opts).await,
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         Cmd::Up(opts) => pairing::up(&cli, opts).await,
+        #[cfg(windows)]
+        Cmd::UpElevated(opts) => pairing::windows::elevated(opts),
         Cmd::Pair(opts) => pairing::pair(&cli, opts).await,
         Cmd::Clients { daemon_config } => manage::clients(&cli, daemon_config.as_deref()),
         Cmd::Revoke { client, daemon_config } => manage::revoke(&cli, daemon_config.as_deref(), client),

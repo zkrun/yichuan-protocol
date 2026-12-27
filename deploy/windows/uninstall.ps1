@@ -193,6 +193,13 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "Service '$($script:ServiceName)' is not installed; nothing to delete."
 }
 
+# The firewall rules of `ych up`; harmless if they stay.
+try {
+    Get-NetFirewallRule -Name 'ych-7022-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction Stop
+} catch {
+    [Console]::Error.WriteLine("Cannot remove the firewall rules ych-7022-*: $($_.Exception.Message)")
+}
+
 $stateDir = Resolve-ConfigStateDir -Path $effectiveConfig
 $configDirShown = Split-Path -Parent $effectiveConfig
 if (-not $configDirShown) { $configDirShown = $configDir }

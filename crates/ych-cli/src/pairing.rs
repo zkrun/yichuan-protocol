@@ -14,6 +14,11 @@ use ych_server::config::AuthMode;
 
 use super::enroll;
 
+#[cfg(windows)]
+pub(super) mod windows;
+#[cfg(windows)]
+pub(super) use windows::up;
+
 #[derive(clap::Args, Debug)]
 pub(super) struct PairOptions {
     /// Public https:// address that forwards to this host's bearer listener.
@@ -270,7 +275,7 @@ fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String>
     Ok(format!("https://{addr}"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 #[derive(clap::Args, Debug)]
 pub(super) struct UpOptions {
     /// Address or name of this host as the agent sees it (default: the
@@ -312,8 +317,21 @@ fn installed_listener() -> Result<(IpAddr, bool)> {
     Ok((std::net::Ipv4Addr::LOCALHOST.into(), true))
 }
 
+/// The Tailscale program, also where Windows has it outside `PATH`.
+#[cfg(any(target_os = "linux", windows))]
+fn tailscale() -> std::process::Command {
+    #[cfg(windows)]
+    if let Some(dir) = std::env::var_os("ProgramFiles") {
+        let exe = Path::new(&dir).join(r"Tailscale\tailscale.exe");
+        if exe.is_file() {
+            return std::process::Command::new(exe);
+        }
+    }
+    std::process::Command::new("tailscale")
+}
+
 /// The local address to listen on: `--addr` if it is one of ours.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn listen_ip(addr: Option<&str>) -> Result<IpAddr> {
     use std::net::UdpSocket;
     let given = addr.and_then(|a| a.parse::<IpAddr>().ok());
@@ -326,8 +344,7 @@ fn listen_ip(addr: Option<&str>) -> Result<IpAddr> {
     // An address that is not ours is translated by a router, which forwards to
     // the address of the default route, never to the Tailscale one.
     let translated = given.is_some() && addr.is_some_and(|a| reach(a) != Reach::Tailnet);
-    let tailscale =
-        std::process::Command::new("tailscale").args(["ip", "-4"]).stderr(std::process::Stdio::null()).output();
+    let tailscale = tailscale().args(["ip", "-4"]).stderr(std::process::Stdio::null()).output();
     if !translated
         && let Ok(out) = tailscale
         && out.status.success()
@@ -394,6 +411,18 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
         });
         return Ok(0);
     }
+    up_letter(cli, opts, public, ip, listener).await
+}
+
+/// The last step of `ych up`: who can connect, and the letter.
+#[cfg(any(target_os = "linux", windows))]
+async fn up_letter(
+    cli: &super::Cli,
+    opts: &UpOptions,
+    public: Option<String>,
+    ip: IpAddr,
+    listener: std::net::SocketAddr,
+) -> Result<u8> {
     if public.is_none() {
         if !cli.json {
             eprintln!("The service runs. The agent's machine must be able to connect to port 7022 of this host.");
@@ -691,11 +720,7 @@ async fn emit_relay_code(
     };
     let role = if role_name == "ro" { Role::Ro } else { Role::Admin };
     let secret = ych_server::pair::issue(&cfg.state_dir, &name, role, Duration::from_secs(minutes * 60))?;
-    let code = format!(
-        "ychr1,{},{},{},{},{},{},{}",
-        cfg.name, invite.url, invite.room, invite.client_token, fp, host_id, secret
-    );
-    ensure!(!code.contains(&invite.host_token), "pairing code must not contain the host token");
+    let code = relay_code(&cfg.name, invite, &fp, &host_id, &secret)?;
     let letter = relay_letter(&cfg.name, &code, minutes);
     if !cli.json {
         eprintln!("The code is for one client, {name} (role {role_name}). Whoever has it can use this host.");
@@ -707,6 +732,13 @@ async fn emit_relay_code(
         || letter,
     );
     Ok(0)
+}
+
+/// `ychr1,…`: what `RelayCode::parse` reads (spec §20).
+fn relay_code(host: &str, invite: &ych_relay::RelayInvite, fp: &str, host_id: &str, secret: &str) -> Result<String> {
+    let code = format!("ychr1,{host},{},{},{},{fp},{host_id},{secret}", invite.url, invite.room, invite.client_token);
+    ensure!(!code.contains(&invite.host_token), "pairing code must not contain the host token");
+    Ok(code)
 }
 
 fn prepare_state_dir(state_dir: &Path) -> Result<()> {
