@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-8.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-9.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -198,25 +198,43 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 </section>
 
 <section id="connect" class="wrap on-line">
-  <h2>两种接入方式</h2>
-  <p class="lead">操作完全一样，区别在谁拿着凭证、谁看得到内容。</p>
+  <h2>四种接入方式</h2>
+  <p class="lead">操作完全一样，区别在两边的网络、谁拿着凭证、谁看得到内容。</p>
   <div class="ways">
     <article>
-      <h3>密钥模式</h3>
+      <h3>直连</h3>
       <ol class="route" aria-label="经过的地方">
         <li><b>客户端</b>持有私钥</li>
         <li class="host"><b>主机</b>只认登记过的指纹</li>
       </ol>
-      <p>适合客户端连得上主机的情况，比如同在一个 Tailscale 网络。两端直接加密，内容只有客户端和主机看得到。</p>
+      <p>客户端连得上主机时用这种，比如同在一个 Tailscale 网络，最省事。两端直接加密，内容只有客户端和主机看得到。</p>
     </article>
     <article>
-      <h3>令牌模式</h3>
+      <h3>Tailscale Funnel</h3>
       <ol class="route" aria-label="经过的地方">
         <li><b>沙箱</b>持有令牌</li>
-        <li><b>Tailscale Funnel</b>公网入口</li>
+        <li><b>Funnel</b>公网入口</li>
         <li class="host"><b>主机</b>核对令牌</li>
       </ol>
-      <p>适合只能访问 HTTPS 的沙箱。加密到主机才解开，中转看不到内容。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.zh-CN.md">接入步骤</a>。也可以走 <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Cloudflare 隧道</a>，由平台附上令牌，但平台和 Cloudflare 看得到内容。</p>
+      <p>沙箱只能访问 HTTPS 时用这种，不用域名。加密到主机才解开，中转看不到内容。传大文件较慢。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.zh-CN.md">接入步骤</a></p>
+    </article>
+    <article>
+      <h3>Cloudflare 隧道</h3>
+      <ol class="route" aria-label="经过的地方">
+        <li><b>沙箱</b>可以空手</li>
+        <li><b>Cloudflare</b>看得到内容</li>
+        <li class="host"><b>主机</b>核对令牌</li>
+      </ol>
+      <p>也给只能访问 HTTPS 的沙箱用，要有自己的域名。平台能代附令牌时，沙箱里什么都不用放，但平台和 Cloudflare 看得到内容。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">接入步骤（英文）</a></p>
+    </article>
+    <article>
+      <h3>自建中继</h3>
+      <ol class="route" aria-label="经过的地方">
+        <li><b>客户端</b>持有私钥</li>
+        <li><b>你的服务器</b>只转发密文</li>
+        <li class="host"><b>主机</b>只认登记过的指纹</li>
+      </ol>
+      <p>两边都只能往外连时用这种，要有一台两边都连得到的服务器。中继读不了内容。主机目前只支持 Linux。<a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/relay.md">接入步骤（英文）</a></p>
     </article>
   </div>
 </section>

@@ -198,25 +198,43 @@ API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
 </section>
 
 <section id="connect" class="wrap on-line">
-  <h2>Two ways to connect</h2>
-  <p class="lead">The operations are the same. What differs is who holds the credentials and who can see the content.</p>
+  <h2>Four ways to connect</h2>
+  <p class="lead">The operations are the same. What differs is the network, who holds the credentials and who can see the content.</p>
   <div class="ways">
     <article>
-      <h3>Key mode</h3>
+      <h3>Direct</h3>
       <ol class="route" aria-label="Path">
         <li><b>Client</b>holds a private key</li>
         <li class="host"><b>Host</b>knows its fingerprint</li>
       </ol>
-      <p>For clients that can reach the host, for example on the same tailnet. Encrypted end to end; only the client and the host see the content.</p>
+      <p>For clients that can reach the host, for example on the same tailnet. The simplest way. Encrypted end to end; only the client and the host see the content.</p>
     </article>
     <article>
-      <h3>Token mode</h3>
+      <h3>Tailscale Funnel</h3>
       <ol class="route" aria-label="Path">
         <li><b>Sandbox</b>holds a token</li>
-        <li><b>Tailscale Funnel</b>public entrance</li>
-        <li class="host"><b>Host</b>checks it</li>
+        <li><b>Funnel</b>public entrance</li>
+        <li class="host"><b>Host</b>checks the token</li>
       </ol>
-      <p>For sandboxes limited to HTTPS. Encrypted up to the host; the relay cannot see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Setup guide</a>. With a <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Cloudflare tunnel</a> a platform can attach the token instead, but the platform and Cloudflare then see the content.</p>
+      <p>For sandboxes limited to HTTPS; needs no domain. Encrypted up to the host; the relay cannot see the content. Large files are slow. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Setup guide</a></p>
+    </article>
+    <article>
+      <h3>Cloudflare tunnel</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Sandbox</b>may hold nothing</li>
+        <li><b>Cloudflare</b>sees the content</li>
+        <li class="host"><b>Host</b>checks the token</li>
+      </ol>
+      <p>Also for sandboxes limited to HTTPS; needs your own domain. If the platform attaches the token, the sandbox holds no secret, but the platform and Cloudflare see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Setup guide</a></p>
+    </article>
+    <article>
+      <h3>Your own relay</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Client</b>holds a private key</li>
+        <li><b>Your server</b>passes on ciphertext</li>
+        <li class="host"><b>Host</b>knows its fingerprint</li>
+      </ol>
+      <p>For two sides that can only connect outwards; needs a server that both can reach. The relay cannot read the content. The host must run Linux for now. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/relay.md">Setup guide</a></p>
     </article>
   </div>
 </section>
