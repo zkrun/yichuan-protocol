@@ -226,6 +226,13 @@ pub(crate) async fn up(cli: &crate::Cli, opts: &UpOptions) -> Result<u8> {
         say(cli, "ych is installed and runs already; no installation needed.");
     }
     sleep_note(cli);
+    if setup.tailnet() && Path::new("/Applications/Tailscale.app").is_dir() {
+        say(
+            cli,
+            "note: the Tailscale app connects when its user signs in. After a restart this Mac cannot be reached over \
+             Tailscale before that.",
+        );
+    }
     setup.finish(cli, opts, work).await
 }
 
