@@ -810,7 +810,7 @@ pub fn run(dir: &Path) -> Result<()> {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{build_env_block, check_inherited_job, current_in_job};
+    use super::build_env_block;
 
     /// Card D2 (spec §12.3 "Environment and paths"): hidden entries starting
     /// with `=` are skipped; empty names, other names with `=` and NUL in a
