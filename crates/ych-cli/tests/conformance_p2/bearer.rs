@@ -1005,6 +1005,26 @@ fn h2_frame(kind: u8, flags: u8, stream_id: u32, payload: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Strangers who take every place of the bearer listener, which may be open
+/// to the internet, do not lock out key mode.
+#[test]
+fn a_full_bearer_listener_leaves_key_mode_free() -> R {
+    let h = Harness::start_with(Opts { bearer: true, ..Opts::default() })?;
+    let bp = h.bearer_port.ok_or("missing bearer port")?;
+    let held = (0..64).map(|_| TcpStream::connect(("127.0.0.1", bp))).collect::<std::io::Result<Vec<_>>>()?;
+    let mut extra = TcpStream::connect(("127.0.0.1", bp))?;
+    extra.set_read_timeout(Some(Duration::from_secs(5)))?;
+    match extra.read(&mut [0]) {
+        Ok(0) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
+        other => return Err(format!("the bearer listener still has room: {other:?}").into()),
+    }
+    let me = h.call("whoami", &serde_json::json!({}))?;
+    assert!(err_code(&me).is_none() && me["host"].is_string(), "{me}");
+    drop(held);
+    Ok(())
+}
+
 /// A bearer listener closes the connection right after flushing a 401 so
 /// unauthenticated peers cannot hold connection permits open indefinitely
 /// (matches key-mode R-01 hardening on both HTTP/1.1 and HTTP/2).
