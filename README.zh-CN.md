@@ -25,7 +25,8 @@ $ ych wait demo j7 --since 11241
 - **脱敏。** 识别到的秘密换成 `[REDACTED:…]`。
 - **文件。** 改动记入日志，可以撤销；上传中断后接着传。
 - **等待和交互。** 等端口、URL、文件或某行输出；回答程序的提问，操作全屏程序（Linux 主机）。
-- **两种接入方式。** 核对指纹的 Ed25519 密钥加 TLS 1.3，或经 Tailscale Funnel、Cloudflare Tunnel 走 HTTPS，用令牌。
+- **四种接入方式。** 直连或经[自建中继](deploy/relay.md)，用核对指纹的 Ed25519 密钥加 TLS 1.3；经
+  [Tailscale Funnel](deploy/funnel.zh-CN.md) 或 [Cloudflare Tunnel](deploy/cloudflare.md) 走 HTTPS，用令牌。
 - **MCP。** `ych mcp` 让 [MCP 客户端](docs/mcp.md)也能执行命令、管理作业、读写文本文件。
 
 ## 和 SSH、Tailscale 的区别

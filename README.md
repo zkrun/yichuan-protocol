@@ -30,8 +30,10 @@ Illustrative; the job output is left out.
 - **Files.** Edits are journaled and can be undone; interrupted uploads resume.
 - **Waiting and input.** Wait for a port, URL, file or output line; answer
   prompts and use full-screen programs (Linux hosts).
-- **Two ways to connect.** Pinned Ed25519 keys over TLS 1.3, or bearer tokens
-  over HTTPS through Tailscale Funnel or Cloudflare Tunnel.
+- **Four ways to connect.** Directly or through your own [relay](deploy/relay.md)
+  with pinned Ed25519 keys over TLS 1.3; or over HTTPS with a bearer token,
+  through [Tailscale Funnel](deploy/funnel.md) or
+  [Cloudflare Tunnel](deploy/cloudflare.md).
 - **MCP.** `ych mcp` offers commands, jobs and text files to an
   [MCP client](docs/mcp.md).
 

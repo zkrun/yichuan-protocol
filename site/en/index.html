@@ -151,72 +151,65 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </section>
 
 <section id="handles" class="wrap on-line">
-  <h2>What else it takes care of</h2>
+  <h2>Where AI agents get stuck</h2>
+  <p class="lead">The agent types the commands; <code>ych</code> brings its own guide. You only say what you want done.</p>
   <div class="feats">
     <article>
-<pre class="spec sheet" tabindex="0" aria-label="Terminal: answering a prompt"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
-● demo j8 <em>awaiting_input</em> 3.2s  …
-⌨ waiting for input (Confirm, silent for 0.8s)
-<span class="ask">Deploy to production? [y/N]</span>
-
-<span class="cmd">$ ych in demo j8 y</span>
-✎ demo j8 n=1 delivered running</code></pre>
-      <h3>A program stops to ask</h3>
-      <p>The job turns <code>awaiting_input</code> and the prompt comes back with it. Answer with <code>ych in</code>. For full-screen programs, read the screen and send keys.</p>
+      <h3>Waiting for something</h3>
+      <p class="usual"><b>Usually</b>For a site to open, a file to appear or a line to show up in a log, the agent checks every few seconds. Each check is one more call.</p>
+      <p class="with"><b>Yichuan</b>The agent says what to wait for. The host watches and answers as soon as it happens.</p>
     </article>
     <article>
-      <div class="spec sheet watch">
-        <p><code>ych wait demo --port 127.0.0.1:8080</code></p>
-        <ol aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li class="up"></li></ol>
-        <p class="tag">8080 is up, back at once</p>
-      </div>
-      <h3>A service is starting</h3>
-      <p>Wait on the host for a port, URL, file or line of output. No <code>sleep</code> loops.</p>
-    </article>
-    <article>
-<pre class="spec sheet masked" tabindex="0" aria-label="A config file with secrets redacted"><code>DB_HOST=127.0.0.1
-DB_USER=app
-DB_PASSWORD=<b>[REDACTED:3fa1]</b>
-API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
-      <h3>A password slips into output</h3>
-      <p>Recognised secrets become placeholders. Write them back unchanged when editing a config file, and the host fills in the real values.</p>
-    </article>
-    <article>
-      <div class="spec sheet edit">
-        <p class="file"><span>site.conf</span><span>change 42</span></p>
-<pre tabindex="0" aria-label="A change and its undo"><code>  server {
-<del>-   listen 8080;</del>
-<ins>+   listen 80800;</ins>
-    root /srv/app;
-  }</code></pre>
-        <p class="back"><code>ych undo demo 42</code><span>back to <code>listen 8080;</code></span></p>
-      </div>
       <h3>An edit goes wrong</h3>
-      <p>Changes are journaled. Find the entry with <code>ych log</code> and restore it with <code>ych undo</code>. If the file has changed again since, undo refuses to overwrite it.</p>
+      <p class="usual"><b>Usually</b>No copy was kept, so the agent rewrites the file from memory.</p>
+      <p class="with"><b>Yichuan</b>Every edit made through Yichuan keeps the old version. One command brings it back.</p>
+    </article>
+    <article>
+      <h3>A password in the output</h3>
+      <p class="usual"><b>Usually</b>It ends up in the agent’s conversation along with the log.</p>
+      <p class="with"><b>Yichuan</b>Passwords it recognises are masked on the host before the agent gets the output.</p>
     </article>
   </div>
 </section>
 
 <section id="connect" class="wrap on-line">
-  <h2>Two ways to connect</h2>
-  <p class="lead">The operations are the same. What differs is who holds the credentials and who can see the content.</p>
+  <h2>Four ways to connect</h2>
+  <p class="lead">The operations are the same. What differs is the network, who holds the credentials and who can see the content.</p>
   <div class="ways">
     <article>
-      <h3>Key mode</h3>
+      <h3>Direct</h3>
       <ol class="route" aria-label="Path">
         <li><b>Client</b>holds a private key</li>
         <li class="host"><b>Host</b>knows its fingerprint</li>
       </ol>
-      <p>For clients that can reach the host, for example on the same tailnet. Encrypted end to end; only the client and the host see the content.</p>
+      <p>For clients that can reach the host, for example on the same tailnet. The simplest way. Encrypted end to end; only the client and the host see the content.</p>
     </article>
     <article>
-      <h3>Token mode</h3>
+      <h3>Tailscale Funnel</h3>
       <ol class="route" aria-label="Path">
         <li><b>Sandbox</b>holds a token</li>
-        <li><b>Tailscale Funnel</b>public entrance</li>
-        <li class="host"><b>Host</b>checks it</li>
+        <li><b>Funnel</b>public entrance</li>
+        <li class="host"><b>Host</b>checks the token</li>
       </ol>
-      <p>For sandboxes limited to HTTPS. Encrypted up to the host; the relay cannot see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Setup guide</a>. With a <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Cloudflare tunnel</a> a platform can attach the token instead, but the platform and Cloudflare then see the content.</p>
+      <p>For sandboxes limited to HTTPS; needs no domain. Encrypted up to the host; the relay cannot see the content. Large files are slow. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/funnel.md">Setup guide</a></p>
+    </article>
+    <article>
+      <h3>Cloudflare tunnel</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Sandbox</b>may hold nothing</li>
+        <li><b>Cloudflare</b>sees the content</li>
+        <li class="host"><b>Host</b>checks the token</li>
+      </ol>
+      <p>Also for sandboxes limited to HTTPS; needs your own domain. If the platform attaches the token, the sandbox holds no secret, but the platform and Cloudflare see the content. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/cloudflare.md">Setup guide</a></p>
+    </article>
+    <article>
+      <h3>Your own relay</h3>
+      <ol class="route" aria-label="Path">
+        <li><b>Client</b>holds a private key</li>
+        <li><b>Your server</b>passes on ciphertext</li>
+        <li class="host"><b>Host</b>knows its fingerprint</li>
+      </ol>
+      <p>For two sides that can only connect outwards; needs a server that both can reach. The relay cannot read the content. The host must run Linux for now. <a href="https://github.com/zkrun/yichuan-protocol/blob/main/deploy/relay.md">Setup guide</a></p>
     </article>
   </div>
 </section>
