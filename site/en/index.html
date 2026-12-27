@@ -156,13 +156,13 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <div class="feats">
     <article>
       <h3>An install asks first</h3>
-      <p class="usual"><b>Usually</b>Halfway through, the screen says “Continue? [y/N]”. The agent never sees it and waits until it times out.</p>
-      <p class="with"><b>Yichuan</b>The agent sees the question at once. It can check with you, answer y, and the install goes on. Linux hosts only for now.</p>
+      <p class="usual"><b>Usually</b>Halfway through it asks “Continue?”. By the time the agent reads that, its call is over and it cannot answer. It stops the install and starts again with “yes to all”.</p>
+      <p class="with"><b>Yichuan</b>The install waits where it is. The agent reads the question, checks with you if in doubt, answers, and the install goes on. Linux hosts only for now.</p>
     </article>
     <article>
       <h3>A website is restarting</h3>
-      <p class="usual"><b>Usually</b>It takes a while to come back. The agent looks too early, gets an error and thinks it broke something.</p>
-      <p class="with"><b>Yichuan</b>The host watches the site and tells the agent as soon as it opens. Then the agent checks it.</p>
+      <p class="usual"><b>Usually</b>It takes a while to come back. The agent tries every few seconds, one call after another.</p>
+      <p class="with"><b>Yichuan</b>The host watches the site and tells the agent as soon as it opens, which saves those calls.</p>
     </article>
     <article>
       <h3>A password in the output</h3>
