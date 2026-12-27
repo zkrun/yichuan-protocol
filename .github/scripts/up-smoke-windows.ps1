@@ -23,14 +23,14 @@ function Up([string[]]$Options) {
 
 # A new client joins with the code and runs a command.
 function Use-Code($Answer, [string]$Name) {
-    $config = "$work\$Name.toml"
+    $config = "$work\$Name\client.toml"  # its own directory, so its own key
     & $ych --config $config join --as $Name $Answer.code 2>&1 | Out-String | Write-Host
     Check ($LASTEXITCODE -eq 0) "$Name joins"
     Test-Client $Name
 }
 
 function Test-Client([string]$Name) {
-    $out = & $ych --config "$work\$Name.toml" x $Name -- hostname.exe 2>&1 | Out-String
+    $out = & $ych --config "$work\$Name\client.toml" x $Name -- hostname.exe 2>&1 | Out-String
     Check ($LASTEXITCODE -eq 0 -and $out -match $env:COMPUTERNAME) "$Name runs a command"
 }
 
@@ -47,7 +47,7 @@ try {
     Check (-not (Test-Path "$dir\daemon.toml")) 'the machine is new'
     $first = Up '--addr', '127.0.0.1', '--host-name', 'runner'
     Use-Code $first 'first'
-    & $ych --config "$work\again.toml" join --as again $first.code 2>&1 | Out-Null
+    & $ych --config "$work\again\client.toml" join --as again $first.code 2>&1 | Out-Null
     Check ($LASTEXITCODE -ne 0) 'a code works once'
     $rule = Get-NetFirewallRule -Name 'ych-7022-private'
     Check ("$($rule.Enabled)" -eq 'True') 'the firewall rule is there'
