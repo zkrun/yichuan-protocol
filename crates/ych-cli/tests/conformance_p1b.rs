@@ -1963,8 +1963,15 @@ mod reap_background {
     fn inherited_pipe_does_not_hang() -> R {
         let h = Harness::start(30)?;
         let host_dir = h.dir.path().join("host");
-        let setsid = if cfg!(target_os = "macos") { "perl -MPOSIX -e 'setsid; exec @ARGV'" } else { "setsid" };
-        let script = &format!("{setsid} sleep 30 & p=$!; echo $p > holder.pid; sleep 0.3; exit 0\n");
+        // The holder says when it has left the group: until then, cleanup may
+        // rightly stop it, and starting perl can take longer than any guess.
+        let holder = if cfg!(target_os = "macos") {
+            "perl -MPOSIX -e 'setsid; open F, q(>detached); close F; exec qw(sleep 30)'"
+        } else {
+            "setsid sh -c ': > detached; exec sleep 30'"
+        };
+        let script =
+            &format!("{holder} & p=$!; echo $p > holder.pid; until test -e detached; do sleep 0.05; done; exit 0\n");
         let started = Instant::now();
         let v = h.call("exec", &serde_json::json!({ "sh": script, "cwd": host_dir, "wait_ms": 10000 }))?;
         let elapsed = started.elapsed();
