@@ -1,6 +1,6 @@
 # 0023: Windows jobs run even when they cannot leave an outer Job Object
 
-- Status: proposed
+- Status: accepted (owner, 2026-12-27)
 - Date: 2026-12-27
 - Replaces ADR-0018 decision 3 and the "never inside it" part of ADR-0017 item 6
 
