@@ -14,6 +14,12 @@ use ych_server::config::AuthMode;
 
 use super::enroll;
 
+#[cfg(any(target_os = "macos", windows))]
+mod host;
+#[cfg(target_os = "macos")]
+pub(super) mod macos;
+#[cfg(target_os = "macos")]
+pub(super) use macos::up;
 #[cfg(windows)]
 pub(super) mod windows;
 #[cfg(windows)]
@@ -275,7 +281,7 @@ fn key_url(cfg: &ych_server::DaemonConfig, addr: Option<&str>) -> Result<String>
     Ok(format!("https://{addr}"))
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[derive(clap::Args, Debug)]
 pub(super) struct UpOptions {
     /// Address or name of this host as the agent sees it (default: the
@@ -317,8 +323,8 @@ fn installed_listener() -> Result<(IpAddr, bool)> {
     Ok((std::net::Ipv4Addr::LOCALHOST.into(), true))
 }
 
-/// The Tailscale program, also where Windows has it outside `PATH`.
-#[cfg(any(target_os = "linux", windows))]
+/// The Tailscale program, also where Windows and macOS have it outside `PATH`.
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn tailscale() -> std::process::Command {
     #[cfg(windows)]
     if let Some(dir) = std::env::var_os("ProgramFiles") {
@@ -327,11 +333,20 @@ fn tailscale() -> std::process::Command {
             return std::process::Command::new(exe);
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        // Homebrew links it into PATH; the app does so only when asked.
+        let app = Path::new("/Applications/Tailscale.app/Contents/MacOS/Tailscale");
+        let found = std::process::Command::new("tailscale").arg("version").output().is_ok();
+        if !found && app.is_file() {
+            return std::process::Command::new(app);
+        }
+    }
     std::process::Command::new("tailscale")
 }
 
 /// The local address to listen on: `--addr` if it is one of ours.
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn listen_ip(addr: Option<&str>) -> Result<IpAddr> {
     use std::net::UdpSocket;
     let given = addr.and_then(|a| a.parse::<IpAddr>().ok());
@@ -415,7 +430,7 @@ pub(super) async fn up(cli: &super::Cli, opts: &UpOptions) -> Result<u8> {
 }
 
 /// The last step of `ych up`: who can connect, and the letter.
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 async fn up_letter(
     cli: &super::Cli,
     opts: &UpOptions,
