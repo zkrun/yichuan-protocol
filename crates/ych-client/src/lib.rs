@@ -195,6 +195,8 @@ pub struct Client {
     preconnect: Option<String>,
     preconnect_done: std::sync::atomic::AtomicBool,
     relay_bridge: Option<relay::RelayBridge>,
+    /// To open more connections for a transfer, see [`Client::lanes`].
+    cfg: ClientConfig,
 }
 
 impl std::fmt::Debug for Client {
@@ -508,7 +510,23 @@ impl Client {
             preconnect: cfg.preconnect.clone(),
             preconnect_done: std::sync::atomic::AtomicBool::new(false),
             relay_bridge,
+            cfg: cfg.clone(),
         })
+    }
+
+    /// Up to `max` HTTP clients for this host, this one first. Requests of one
+    /// client share a connection under HTTP/2, and on a long way (Tailscale
+    /// Funnel) one connection is slow. A relay pairs each connection with one
+    /// of the few the host keeps ready, so it gets no more than one here.
+    fn lanes(&self, max: usize) -> Vec<reqwest::Client> {
+        let mut lanes = vec![self.http.clone()];
+        while self.relay_bridge.is_none() && lanes.len() < max {
+            match Self::with_bearer_token(&self.cfg, &self.host, self.deadline, self.bearer_token.clone()) {
+                Ok(more) => lanes.push(more.http),
+                Err(_) => break,
+            }
+        }
+        lanes
     }
 
     /// Path of the hello cache file for this host.

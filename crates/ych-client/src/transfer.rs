@@ -10,7 +10,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 use ych_proto::fs::{DEFAULT_RANGE_BYTES, FsHashArgs, FsHashResult, FsReadBytesArgs};
 use ych_proto::xfer::{PutBeginArgs, PutBeginResult, PutChunkResult, PutCommitArgs, PutCommitResult};
@@ -20,6 +20,8 @@ use crate::{CallError, Client, RESERVE, cache_dir, decode, is_pin_failure};
 
 /// Concurrent chunks in flight (spec §16.1, design §3.9).
 const MAX_INFLIGHT: usize = 8;
+/// Connections that share them.
+const MAX_LANES: usize = 4;
 const GET_CHUNK: u64 = DEFAULT_RANGE_BYTES;
 const MAX_HASH_CACHE_ENTRIES: usize = 256;
 const MAX_GET_RESTARTS: usize = 2;
@@ -150,55 +152,76 @@ impl Client {
             .await
             .context("hash task failed")??;
 
-        let begin: PutBeginResult = self
-            .call(
-                "put.begin",
-                &PutBeginArgs {
-                    path: remote.to_owned(),
-                    session: opts.session,
+        let args = PutBeginArgs {
+            path: remote.to_owned(),
+            session: opts.session.clone(),
+            size,
+            sha256: sha256.clone(),
+            mode: opts.mode,
+            parents: opts.parents,
+        };
+        let mut first = true;
+        loop {
+            let begin: PutBeginResult = self.call("put.begin", &args).await?;
+            if begin.done {
+                return Ok(PutOutcome::Done {
+                    path: begin.path,
+                    sha256,
                     size,
-                    sha256: sha256.clone(),
-                    mode: opts.mode,
-                    parents: opts.parents,
-                },
-            )
-            .await?;
-
-        if begin.done {
-            return Ok(PutOutcome::Done {
-                path: begin.path,
-                sha256,
-                size,
-                seq: None,
-                already_synced: true,
-                uploaded_chunks: 0,
-                total_chunks: begin.chunks,
-            });
+                    seq: None,
+                    already_synced: first,
+                    uploaded_chunks: 0,
+                    total_chunks: begin.chunks,
+                });
+            }
+            match self.send_file(local, &begin, &sha256, size, &opts, stop_at).await {
+                // The host no longer has this transfer. It may have ended
+                // without our knowledge, e.g. while this machine was suspended:
+                // ask once more; `done` means that the file is there.
+                Err(e) if first && Instant::now() < stop_at && transfer_unknown(&e) => first = false,
+                outcome => return outcome,
+            }
         }
+    }
 
+    /// Send the chunks the host does not have yet, then commit.
+    async fn send_file(
+        &self,
+        local: &Path,
+        begin: &PutBeginResult,
+        sha256: &str,
+        size: u64,
+        opts: &PutOptions,
+        stop_at: Instant,
+    ) -> Result<PutOutcome> {
         let (mut received_chunks, mut uploaded_chunks, mut next) = (count_ranges(&begin.have), 0u64, 0usize);
         let missing = missing_indices(begin.chunks, &begin.have);
+        let lanes = self.lanes(missing.len().min(MAX_LANES));
         let mut in_flight: JoinSet<Result<PutChunkResult, CallError>> = JoinSet::new();
+        let mut pace = Pace::new(stop_at);
         let paused = |received: u64| PutOutcome::Paused {
             xfer: begin.xfer.clone(),
             path: begin.path.clone(),
-            sha256: sha256.clone(),
+            sha256: sha256.to_owned(),
             size,
             received_chunks: received,
             total_chunks: begin.chunks,
         };
 
         loop {
-            while in_flight.len() < MAX_INFLIGHT && next < missing.len() && Instant::now() < stop_at {
+            while in_flight.len() < pace.room() && next < missing.len() && Instant::now() < stop_at {
                 let index = missing[next];
                 next += 1;
                 let (offset, len) = (index * begin.chunk, expected_chunk_len(size, begin.chunk, index) as usize);
-                let (http, url, path) = (
+                let (http, spare, url, path) = (
+                    lanes[next % lanes.len()].clone(),
                     self.http.clone(),
                     format!("{}/v1/put.chunk?xfer={}&index={index}", self.base, begin.xfer),
                     local.to_path_buf(),
                 );
-                in_flight.spawn(async move { send_put_chunk_retry(&http, &url, &path, offset, len, stop_at).await });
+                pace.started(in_flight.spawn(async move {
+                    send_put_chunk_retry(&http, &spare, &url, &path, offset, len, stop_at).await
+                }));
             }
             if in_flight.is_empty() {
                 if next < missing.len() {
@@ -213,8 +236,12 @@ impl Client {
                     return Ok(paused(received_chunks));
                 }
                 Some(joined) = in_flight.join_next() => {
+                    if joined.as_ref().is_err_and(tokio::task::JoinError::is_cancelled) {
+                        continue;
+                    }
                     match joined.map_err(|e| anyhow!("chunk task panicked: {e}"))? {
                         Ok(r) => {
+                            pace.done += 1;
                             uploaded_chunks += 1;
                             received_chunks = r.received.max(received_chunks + 1);
                         }
@@ -228,16 +255,23 @@ impl Client {
                         }
                     }
                 }
+                _ = tokio::time::sleep_until(pace.check_at()), if pace.is_stuck() => next = pace.narrow(),
             }
         }
 
-        let commit: PutCommitResult = match self
-            .call("put.commit", &PutCommitArgs { xfer: begin.xfer.clone(), if_match: opts.if_match, note: opts.note })
-            .await
-        {
-            Ok(r) => r,
-            Err(e) if Instant::now() >= stop_at && is_transient(&e) => return Ok(paused(received_chunks)),
-            Err(e) => return Err(e.into()),
+        let args = PutCommitArgs { xfer: begin.xfer.clone(), if_match: opts.if_match.clone(), note: opts.note.clone() };
+        let mut attempt = 0;
+        let commit: PutCommitResult = loop {
+            match self.call("put.commit", &args).await {
+                Ok(r) => break r,
+                Err(e) if Instant::now() >= stop_at && is_transient(&e) => return Ok(paused(received_chunks)),
+                // `call` itself repeats after transport errors.
+                Err(e @ CallError::Api { .. }) if attempt < 2 && is_transient(&e) => {
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                Err(e) => return Err(e.into()),
+            }
         };
 
         Ok(PutOutcome::Done {
@@ -289,8 +323,10 @@ impl Client {
 
             let mut state = load_or_reset_part(&p_file, &p_meta, &hash, chunk_size, &chunk_hashes)?;
             let missing = missing_indices(total_chunks, &state.done);
+            let lanes = self.lanes(missing.len().min(MAX_LANES));
             let (mut next, mut downloaded_chunks, mut restart) = (0usize, 0u64, false);
             let mut in_flight: JoinSet<Result<(u64, Vec<u8>), GetChunkError>> = JoinSet::new();
+            let mut pace = Pace::new(stop_at);
             let paused = |done: u64| GetOutcome::Paused {
                 path: hash.path.clone(),
                 local: local.to_path_buf(),
@@ -301,7 +337,7 @@ impl Client {
             };
 
             loop {
-                while in_flight.len() < MAX_INFLIGHT && next < missing.len() && Instant::now() < stop_at {
+                while in_flight.len() < pace.room() && next < missing.len() && Instant::now() < stop_at {
                     let index = missing[next];
                     next += 1;
                     let (offset, len) = (index * chunk_size, expected_chunk_len(hash.size, chunk_size, index));
@@ -312,11 +348,12 @@ impl Client {
                         offset: Some(offset),
                         len: Some(len),
                     };
-                    let (http, base, exp_size, exp_mtime) =
-                        (self.http.clone(), self.base.clone(), hash.size, hash.mtime);
-                    in_flight.spawn(async move {
-                        let resp =
-                            send_read_bytes_retry(&http, &base, &args, stop_at).await.map_err(GetChunkError::Call)?;
+                    let (http, spare) = (lanes[next % lanes.len()].clone(), self.http.clone());
+                    let (base, exp_size, exp_mtime) = (self.base.clone(), hash.size, hash.mtime);
+                    pace.started(in_flight.spawn(async move {
+                        let resp = send_read_bytes_retry(&http, &spare, &base, &args, stop_at)
+                            .await
+                            .map_err(GetChunkError::Call)?;
                         if resp.size != exp_size || resp.mtime != exp_mtime {
                             return Err(GetChunkError::RemoteChanged);
                         }
@@ -324,7 +361,7 @@ impl Client {
                             return Err(GetChunkError::HashMismatch);
                         }
                         Ok((index, resp.data))
-                    });
+                    }));
                 }
                 if in_flight.is_empty() {
                     if next < missing.len() {
@@ -341,8 +378,12 @@ impl Client {
                         return Ok(paused(count_ranges(&state.done)));
                     }
                     Some(joined) = in_flight.join_next() => {
+                        if joined.as_ref().is_err_and(tokio::task::JoinError::is_cancelled) {
+                            continue;
+                        }
                         match joined.map_err(|e| anyhow!("download task panicked: {e}"))? {
                             Ok((index, bytes)) => {
+                                pace.done += 1;
                                 let (part_clone, offset) = (p_file.clone(), index * chunk_size);
                                 tokio::task::spawn_blocking(move || write_chunk_at(&part_clone, offset, &bytes))
                                     .await
@@ -367,6 +408,7 @@ impl Client {
                             }
                         }
                     }
+                    _ = tokio::time::sleep_until(pace.check_at()), if pace.is_stuck() => next = pace.narrow(),
                 }
             }
 
@@ -439,6 +481,64 @@ async fn local_matches(local: &Path, size: u64, sha256: &str) -> bool {
 
 // ---------------------------------------------------------------- HTTP helpers
 
+/// How many chunks to have in flight. A chunk that is not complete when the
+/// budget ends is lost, so on a slow way too many at once get nothing done,
+/// however often the command is repeated.
+struct Pace {
+    started_at: Instant,
+    stop_at: Instant,
+    done: u64,
+    narrowed: bool,
+    /// Tasks started before the first chunk was done, in order.
+    running: Vec<AbortHandle>,
+}
+
+impl Pace {
+    fn new(stop_at: Instant) -> Self {
+        Pace { started_at: Instant::now(), stop_at, done: 0, narrowed: false, running: Vec::new() }
+    }
+
+    fn started(&mut self, task: AbortHandle) {
+        if self.done == 0 {
+            self.running.push(task);
+        }
+    }
+
+    fn room(&self) -> usize {
+        let left = self.stop_at.saturating_duration_since(Instant::now());
+        room(self.done, self.narrowed, self.started_at.elapsed(), left)
+    }
+
+    /// Two thirds into the budget.
+    fn check_at(&self) -> Instant {
+        self.started_at + self.stop_at.saturating_duration_since(self.started_at) * 2 / 3
+    }
+
+    /// Several chunks are on their way and none has arrived.
+    fn is_stuck(&self) -> bool {
+        self.done == 0 && !self.narrowed && self.running.len() > 1
+    }
+
+    /// Give up all chunks but the first, which gets the whole bandwidth.
+    /// Returns the position in the list of chunks to go on from.
+    fn narrow(&mut self) -> usize {
+        self.narrowed = true;
+        for task in self.running.drain(1..) {
+            task.abort();
+        }
+        1
+    }
+}
+
+/// As many chunks as will arrive in the time `left` at the speed so far.
+fn room(done: u64, narrowed: bool, elapsed: Duration, left: Duration) -> usize {
+    if done == 0 {
+        return if narrowed { 1 } else { MAX_LANES };
+    }
+    let fit = done as f64 * left.as_secs_f64() / elapsed.as_secs_f64().max(0.001);
+    (fit as usize).min(MAX_LANES + done as usize).min(MAX_INFLIGHT)
+}
+
 fn compute_stop_at(deadline: Instant) -> Instant {
     let now = Instant::now();
     let reserve = (deadline.saturating_duration_since(now) / 10).min(RESERVE);
@@ -452,6 +552,10 @@ fn is_transient(err: &CallError) -> bool {
             e.downcast_ref::<reqwest::Error>().is_none_or(|re| !is_pin_failure(re) && !re.is_builder())
         }
     }
+}
+
+fn transfer_unknown(err: &anyhow::Error) -> bool {
+    matches!(err.downcast_ref::<CallError>(), Some(CallError::Api { body, .. }) if body.error.code == ErrorCode::NotFound)
 }
 
 async fn send_put_chunk_once(
@@ -472,8 +576,10 @@ async fn send_put_chunk_once(
     decode(resp).await
 }
 
+/// Further attempts use the connection of `spare`, which is known to work.
 async fn send_put_chunk_retry(
     http: &reqwest::Client,
+    spare: &reqwest::Client,
     url: &str,
     path: &Path,
     offset: u64,
@@ -487,7 +593,7 @@ async fn send_put_chunk_retry(
             .await
             .map_err(|e| CallError::Transport(e.into()))?
             .map_err(|e| CallError::Transport(e.into()))?;
-        match send_put_chunk_once(http, url, bytes, stop_at).await {
+        match send_put_chunk_once(if attempt == 0 { http } else { spare }, url, bytes, stop_at).await {
             Ok(r) => return Ok(r),
             Err(e) if attempt < 2 && is_transient(&e) && Instant::now() + delay < stop_at => {
                 tokio::time::sleep(delay).await;
@@ -534,13 +640,14 @@ async fn send_read_bytes_once(
 
 async fn send_read_bytes_retry(
     http: &reqwest::Client,
+    spare: &reqwest::Client,
     base: &str,
     args: &FsReadBytesArgs,
     stop_at: Instant,
 ) -> Result<ReadBytesResponse, CallError> {
     let mut delay = Duration::from_millis(200);
     for attempt in 0..3usize {
-        match send_read_bytes_once(http, base, args, stop_at).await {
+        match send_read_bytes_once(if attempt == 0 { http } else { spare }, base, args, stop_at).await {
             Ok(r) => return Ok(r),
             Err(e) if attempt < 2 && is_transient(&e) && Instant::now() + delay < stop_at => {
                 tokio::time::sleep(delay).await;
@@ -899,6 +1006,107 @@ mod tests {
         assert_eq!(std::fs::read(&local)?, *data);
 
         stop.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn chunks_in_flight_follow_the_speed() {
+        let s = Duration::from_secs;
+        assert_eq!(room(0, false, s(0), s(85)), MAX_LANES);
+        assert_eq!(room(0, true, s(60), s(25)), 1);
+        // Fast: more with every chunk, up to the limit.
+        assert_eq!(room(1, false, s(1), s(84)), MAX_LANES + 1);
+        assert_eq!(room(50, false, s(5), s(80)), MAX_INFLIGHT);
+        // 4 chunks in 50 s: 2 more fit into 35 s, none into 10 s.
+        assert_eq!(room(4, false, s(50), s(35)), 2);
+        assert_eq!(room(4, false, s(75), s(10)), 0);
+    }
+
+    #[tokio::test]
+    async fn a_stuck_transfer_keeps_only_the_first_chunk() {
+        let mut tasks: JoinSet<usize> = JoinSet::new();
+        let mut pace = Pace::new(Instant::now() + Duration::from_secs(60));
+        let (go, _) = tokio::sync::broadcast::channel::<()>(1);
+        for i in 0..MAX_LANES {
+            let mut wait = go.subscribe();
+            pace.started(tasks.spawn(async move {
+                let _ = wait.recv().await;
+                i
+            }));
+        }
+        assert!(pace.is_stuck());
+        assert_eq!(pace.narrow(), 1);
+        assert!(!pace.is_stuck());
+        assert_eq!(pace.room(), 1);
+        for _ in 1..MAX_LANES {
+            assert!(tasks.join_next().await.is_some_and(|t| t.is_err_and(|e| e.is_cancelled())));
+        }
+        let _ = go.send(());
+        assert!(matches!(tasks.join_next().await, Some(Ok(0))));
+        assert!(tasks.is_empty());
+    }
+
+    /// The host took the file and forgot the transfer, but this client did not
+    /// see it (a sandbox was suspended): `put` asks again and reports success.
+    #[tokio::test]
+    async fn put_asks_again_when_the_transfer_is_gone() -> Result<()> {
+        let dir = temp_dir("put-gone");
+        let local = dir.join("a.bin");
+        std::fs::write(&local, b"hello")?;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let server = std::thread::spawn(move || -> io::Result<Vec<String>> {
+            let begin = |done: bool| {
+                serde_json::json!({
+                    "xfer": "x1", "path": "/r", "chunk": 1_048_576, "chunks": 1, "have": [], "done": done,
+                    "untrusted": []
+                })
+            };
+            let gone = serde_json::json!(ErrorBody::new(ErrorCode::NotFound, "unknown transfer"));
+            let mut seen = Vec::new();
+            for (status, answer) in [("200 OK", begin(false)), ("404 Not Found", gone), ("200 OK", begin(true))] {
+                let (mut tcp, _) = listener.accept()?;
+                tcp.set_read_timeout(Some(Duration::from_secs(10)))?;
+                let (mut request, mut buf) = (Vec::new(), [0u8; 4096]);
+                loop {
+                    let n = tcp.read(&mut buf)?;
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        if n == 0 {
+                            break;
+                        }
+                        continue;
+                    };
+                    let length = head.lines().find_map(|l| l.strip_prefix("content-length:"));
+                    let length = length.and_then(|v| v.trim().parse().ok()).unwrap_or(0usize);
+                    if n == 0 || body.len() >= length {
+                        seen.push(head.split([' ', '?']).nth(1).unwrap_or_default().to_owned());
+                        break;
+                    }
+                }
+                let answer = answer.to_string();
+                write!(
+                    tcp,
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                    answer.len()
+                )?;
+            }
+            Ok(seen)
+        });
+
+        let entry = HostEntry { url: format!("http://127.0.0.1:{port}"), ..HostEntry::default() };
+        let hosts = BTreeMap::from([("t".to_owned(), entry)]);
+        let cfg = ClientConfig { budget_s: None, preconnect: None, cert: PathBuf::new(), key: PathBuf::new(), hosts };
+        let client = Client::with_bearer_token(&cfg, "t", Instant::now() + Duration::from_secs(20), None)?;
+        assert_eq!(client.lanes(1).len(), 1);
+        assert_eq!(client.lanes(MAX_LANES).len(), MAX_LANES);
+
+        let out = client.put(&local, "/r", PutOptions::default()).await?;
+        assert!(matches!(out, PutOutcome::Done { already_synced: false, .. }), "{out:?}");
+        let seen = server.join().map_err(|_| anyhow!("mock host panicked"))??;
+        assert_eq!(seen, ["/v1/put.begin", "/v1/put.chunk", "/v1/put.begin"]);
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
