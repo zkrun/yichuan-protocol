@@ -155,24 +155,19 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
   <p class="lead">The agent types the commands; <code>ych</code> brings its own guide. You only say what you want done.</p>
   <div class="feats">
     <article>
-      <h3>A website is restarting</h3>
-      <p class="usual"><b>Usually</b>It takes a while to come back, so the agent checks every few seconds. Each check is one more call.</p>
-      <p class="with"><b>Yichuan</b>The agent asks once to be told. The host watches the site and answers as soon as it opens.</p>
-    </article>
-    <article>
-      <h3>The same setup again</h3>
-      <p class="usual"><b>Usually</b>Every call is like a new terminal: change to the directory, set the variables, all over again.</p>
-      <p class="with"><b>Yichuan</b>Set up once. The host remembers, and the next command starts from there.</p>
-    </article>
-    <article>
-      <h3>A password in the output</h3>
-      <p class="usual"><b>Usually</b>It ends up in the agent’s conversation along with the log.</p>
-      <p class="with"><b>Yichuan</b>Passwords it recognises are masked on the host before the agent gets the output.</p>
+      <h3>Waiting for something</h3>
+      <p class="usual"><b>Usually</b>For a site to open, a file to appear or a line to show up in a log, the agent checks every few seconds. Each check is one more call.</p>
+      <p class="with"><b>Yichuan</b>The agent says what to wait for. The host watches and answers as soon as it happens.</p>
     </article>
     <article>
       <h3>An edit goes wrong</h3>
       <p class="usual"><b>Usually</b>No copy was kept, so the agent rewrites the file from memory.</p>
       <p class="with"><b>Yichuan</b>Every edit made through Yichuan keeps the old version. One command brings it back.</p>
+    </article>
+    <article>
+      <h3>A password in the output</h3>
+      <p class="usual"><b>Usually</b>It ends up in the agent’s conversation along with the log.</p>
+      <p class="with"><b>Yichuan</b>Passwords it recognises are masked on the host before the agent gets the output.</p>
     </article>
   </div>
 </section>
