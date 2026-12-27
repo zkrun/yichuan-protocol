@@ -915,7 +915,7 @@ fn sticky_only_within_first_wait() -> R {
     assert_eq!(local["state"], "exited", "{local}");
     assert!(local.get("sticky").is_none(), "unchanged launch state must not be sticky: {local}");
     let view = local["out"]["view"].as_str().unwrap_or_default();
-    assert!(view.contains("cwd=/tmp") && view.contains("env=local"), "{view}");
+    assert!(view.contains(&format!("cwd={TMP} ")) && view.contains("env=local"), "{view}");
     let after_local = h.call("session.get", &serde_json::json!({"name": "s"}))?;
     assert_eq!(after_local["cwd"], initial_cwd, "{after_local}");
     assert!(!env_names_contain(&after_local, "YCH_LOCAL_ONLY"), "{after_local}");
@@ -1849,7 +1849,15 @@ mod reap_background {
         Err(format!("no pid in job output: {view:?}").into())
     }
 
+    /// True if ps shows a live (non-zombie) process with `pid`.
+    #[cfg(target_os = "macos")]
+    fn pid_alive(pid: u32) -> bool {
+        let out = Command::new("/bin/ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().expect("run ps");
+        !out.stdout.is_empty() && !out.stdout.starts_with(b"Z")
+    }
+
     /// True if /proc shows a live (non-zombie) process with `pid`.
+    #[cfg(not(target_os = "macos"))]
     fn pid_alive(pid: u32) -> bool {
         let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
         let Some(end) = stat.rfind(')') else { return false };
