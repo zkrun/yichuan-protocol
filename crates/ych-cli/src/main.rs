@@ -179,12 +179,12 @@ struct RelayArgs {
 #[derive(Subcommand, Debug)]
 enum Cmd {
     /// Provision a secret interactively on this host
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     Secret {
         #[command(subcommand)]
         action: Secret,
     },
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[command(hide = true)]
     Askpass {
         #[arg(long)]
@@ -568,7 +568,7 @@ struct ExecOpts {
     interact: interact::ExecInteract,
 }
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(unix, windows))]
 #[derive(Subcommand, Debug)]
 enum Secret {
     /// Read a single line without echo (defaults to the enrolled daemon's state directory)
@@ -580,7 +580,7 @@ enum Secret {
 }
 
 fn main() -> ExitCode {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     if std::env::args_os().next().is_some_and(|arg| Path::new(&arg).file_name().is_some_and(|n| n == "sudo")) {
         eprintln!("ych: cannot execute sudo: {}", ych_platform::shim::sudo::exec());
         return ExitCode::from(127);
@@ -1087,12 +1087,12 @@ async fn run(cli: Cli) -> Result<u8> {
         ych_client::set_state_dir(dir.to_owned());
     }
     match &cli.cmd {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(unix, windows))]
         Cmd::Secret { action: Secret::Set { name, state_dir } } => {
             ych_server::secrets::set(name, state_dir.as_deref())?;
             Ok(0)
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         Cmd::Askpass { state_dir } => {
             ych_server::secrets::askpass(state_dir.as_deref())?;
             Ok(0)

@@ -14,7 +14,7 @@ pub(super) fn host_config(path: Option<&Path>, command: &str) -> Result<DaemonCo
         .with_context(|| format!("cannot load daemon config {} (pass --daemon-config PATH)", path.display()))?;
     // On Windows the state directory itself refuses other accounts (spec
     // §12.3 "Private files and secrets").
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         let owner = std::fs::metadata(&cfg.state_dir)
@@ -25,7 +25,7 @@ pub(super) fn host_config(path: Option<&Path>, command: &str) -> Result<DaemonCo
             "run ych {command} as the account of the daemon (uid {owner}), without sudo"
         );
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     let _ = command;
     Ok(cfg)
 }

@@ -563,7 +563,12 @@ fn probe_pid(pid: u32) -> CondResult {
             Err(_) => not_met_note(None),
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        // `None` for a process that has gone and for a zombie.
+        result(if ych_platform::proc::start_time(pid).is_none() { CondState::Met } else { CondState::NotMet })
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = pid;
         not_met(CondNote::NotFound)

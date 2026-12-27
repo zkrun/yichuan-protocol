@@ -3,6 +3,7 @@ on:
   push:
     branches: [macos-core]
 permissions: {}
+concurrency: { group: macos-probe, cancel-in-progress: true }
 jobs:
   probe:
     runs-on: macos-15

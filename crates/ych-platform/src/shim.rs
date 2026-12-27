@@ -4,7 +4,7 @@
 //! stdout/stderr into the tagged log, enforce `timeout_ms`, record the real
 //! exit status. It outlives daemon restarts.
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[path = "sudo.rs"]
 pub mod sudo;
 
@@ -493,7 +493,7 @@ pub fn run(dir: &Path) -> Result<()> {
     let scope = dir.file_name().and_then(|s| s.to_str()).context("job id")?.to_owned();
     let mut key = [0; 32];
     std::io::stdin().read_exact(&mut key)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let registration = (|| -> std::io::Result<_> {
         let state =
             dir.parent().and_then(Path::parent).context("missing state directory").map_err(std::io::Error::other)?;
@@ -501,7 +501,7 @@ pub fn run(dir: &Path) -> Result<()> {
         lock.try_lock_shared().map_err(std::io::Error::other)?;
         Ok((lock, sudo::registered(state)?))
     })();
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     let Ok((_lock, values)) = registration else {
         finish(ExitInfo {
             code: Some(126),
@@ -511,8 +511,6 @@ pub fn run(dir: &Path) -> Result<()> {
         })?;
         return Ok(());
     };
-    #[cfg(not(target_os = "linux"))]
-    let values = Vec::new();
     let redactor = Arc::new(Redactor::new(&values, &key));
     let mask = |msg: &str| redactor.scrub_text(&scope, msg, Policy::RegisteredOnly);
 

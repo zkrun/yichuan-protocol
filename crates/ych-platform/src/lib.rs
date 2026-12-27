@@ -41,7 +41,7 @@ pub mod os;
 pub mod probe;
 pub mod proc;
 pub mod pty;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(unix, windows))]
 pub mod secret_store;
 pub mod shellwrap;
 pub mod shim;

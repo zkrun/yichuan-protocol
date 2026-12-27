@@ -71,13 +71,16 @@ pub(crate) async fn handle(call: &Call<'_>) -> Resp {
 /// The host-keyed redactor (spec §14.3) with freshly loaded registered secrets.
 fn current_redactor(jobs: &JobStore) -> ApiResult<Arc<Redactor>> {
     // Use this refresh's own snapshot, never a re-read of the shared one.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     return Ok(jobs.refresh_redactor()?.0);
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     Ok(jobs.redactor())
 }
 
+#[cfg_attr(target_os = "macos", allow(unreachable_code))]
 fn collect(redactor: &Redactor, fallback_host: &str, deadline: Instant) -> HostInfoResult {
+    #[cfg(target_os = "macos")]
+    return macos::collect(fallback_host, deadline);
     let mut notes = Vec::new();
 
     let host = match read_trimmed("/proc/sys/kernel/hostname") {
@@ -1197,6 +1200,8 @@ fn collect_listeners(notes: &mut Vec<String>, deadline: Instant) -> Vec<Listener
     listeners
 }
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]

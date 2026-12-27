@@ -99,12 +99,12 @@ impl JobStore {
         sync_dir(state_dir)?;
         let shell = ych_platform::os::default_shell();
         let host_key = derive_host_key(host_private_key_pem);
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         {
             use ych_platform::shim::sudo;
             sudo::install(&state_dir.canonicalize()?, &shim_exe.canonicalize()?)?;
         }
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(unix, windows))]
         ych_platform::secret_store::private_dir(state_dir)?;
         Ok(JobStore {
             root,
@@ -127,7 +127,7 @@ impl JobStore {
     }
 
     /// Pick up atomic local provisioning without restarting the daemon.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     pub(crate) fn refresh_secrets(&self) -> ApiResult<Option<Arc<Redactor>>> {
         let (snapshot, any) = self.refresh_redactor()?;
         Ok(any.then_some(snapshot))
@@ -136,7 +136,7 @@ impl JobStore {
     /// Reload registered secrets and return the new host-keyed snapshot (also
     /// when none are registered). Reading and replacing happen under one lock,
     /// so a slower concurrent refresh can never put back an older set.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     pub(crate) fn refresh_redactor(&self) -> ApiResult<(Arc<Redactor>, bool)> {
         use ych_platform::secret_store;
         let mut current = self.redactor.lock().unwrap_or_else(|e| e.into_inner());

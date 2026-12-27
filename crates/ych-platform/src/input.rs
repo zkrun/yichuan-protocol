@@ -20,9 +20,9 @@ const POLL: Duration = Duration::from_millis(10);
 
 /// How long [`lock_secrets_shared`] retries the shared lock of the private
 /// secrets directory while `ych secret set` holds its short exclusive lock.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 const SECRETS_LOCK_WAIT: Duration = Duration::from_secs(1);
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 const SECRETS_LOCK_POLL: Duration = Duration::from_millis(10);
 
 /// Where delivered input goes: the stdin pipe (P3-01) or the terminal (P3-04).
@@ -77,7 +77,7 @@ impl Sink for PipeSink {
 /// Shared lock of the private secrets directory, retrying for up to 1 s
 /// while `ych secret set` briefly holds its exclusive lock (M6).
 pub fn lock_secrets_shared(state_dir: &Path) -> io::Result<File> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use crate::shim::sudo;
         let dir = sudo::private_dir(state_dir)?;
@@ -95,7 +95,7 @@ pub fn lock_secrets_shared(state_dir: &Path) -> io::Result<File> {
             }
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     {
         let _ = state_dir;
         Err(io::Error::new(io::ErrorKind::Unsupported, "secrets need Linux"))
@@ -234,13 +234,13 @@ fn deliver(state_dir: &Path, sink: &mut dyn Sink, record: &InputRecord) -> Optio
 /// Read a registered secret for delivery, under the shared lock of the
 /// private secrets directory (spec §12.9, §14).
 fn read_delivery_secret(state_dir: &Path, name: &str) -> io::Result<String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use crate::shim::sudo;
         let _lock = lock_secrets_shared(state_dir)?;
         sudo::read_secret(&state_dir.join("secrets").join(name))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     {
         let _ = (state_dir, name);
         Err(io::Error::new(io::ErrorKind::Unsupported, "secrets need Linux"))

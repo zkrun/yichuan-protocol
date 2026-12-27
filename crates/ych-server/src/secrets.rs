@@ -2,12 +2,12 @@
 use anyhow::{Context, Result, ensure};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::io::{BufRead, IsTerminal, Read};
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::process::Command;
 use ych_platform::secret_store;
 
@@ -19,7 +19,7 @@ fn state_dir(state: Option<&Path>) -> Result<PathBuf> {
     Ok(crate::DaemonConfig::load(&home.join(".config/ych/daemon.toml"))?.state_dir)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn askpass(state: Option<&Path>) -> Result<()> {
     ensure!(!io::stdout().is_terminal(), "askpass requires a pipe");
     let state = state_dir(state)?;
@@ -29,25 +29,25 @@ pub fn askpass(state: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
+const STTY: &str = if cfg!(target_os = "macos") { "/bin/stty" } else { "/usr/bin/stty" };
+
+#[cfg(unix)]
 struct Terminal(String);
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 impl Drop for Terminal {
     fn drop(&mut self) {
-        let _ = Command::new("/usr/bin/stty").arg(&self.0).status();
+        let _ = Command::new(STTY).arg(&self.0).status();
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn prompt() -> Result<String> {
     ensure!(io::stdin().is_terminal() && io::stderr().is_terminal(), "secret set requires a local terminal");
-    let saved = Command::new("/usr/bin/stty").arg("-g").stdin(std::process::Stdio::inherit()).output()?;
+    let saved = Command::new(STTY).arg("-g").stdin(std::process::Stdio::inherit()).output()?;
     ensure!(saved.status.success(), "cannot read terminal settings");
     let guard = Terminal(String::from_utf8(saved.stdout)?.trim().into());
-    ensure!(
-        Command::new("/usr/bin/stty").args(["-echo", "-echonl", "-isig"]).status()?.success(),
-        "cannot disable echo"
-    );
+    ensure!(Command::new(STTY).args(["-echo", "-echonl", "-isig"]).status()?.success(), "cannot disable echo");
     eprint!("Secret: ");
     let mut input = String::new();
     let result = io::stdin().lock().take(4097).read_line(&mut input);
@@ -80,14 +80,14 @@ pub fn set(name: &str, state: Option<&Path>) -> Result<()> {
     let tmp = base.join(format!(".set-{}", std::process::id()));
     let mut options = OpenOptions::new();
     options.create_new(true).write(true);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     options.mode(0o600);
     let mut file = options.open(&tmp)?;
     let result = (|| -> io::Result<()> {
         file.write_all(value.as_bytes())?;
         file.sync_all()?;
         fs::rename(&tmp, base.join(name))?;
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         dir.sync_all()?;
         Ok(())
     })();

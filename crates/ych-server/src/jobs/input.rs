@@ -36,11 +36,11 @@ pub(super) fn stdin_kind(args: &ExecArgs) -> ApiResult<ShimStdin> {
         None | Some(Stdin::Mode(StdinMode::Null)) => Ok(ShimStdin::Null),
         Some(Stdin::Text(_)) => Ok(ShimStdin::File),
         Some(Stdin::Mode(StdinMode::Pipe)) => {
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             {
                 Ok(ShimStdin::Pipe)
             }
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(not(unix))]
             {
                 Err(ErrorBody::new(ErrorCode::UnsupportedFeature, "stdin pipe is not supported on this platform")
                     .with_detail(json!({ "feature": FEATURE_STDIN_PIPE })))
@@ -75,7 +75,7 @@ pub(super) fn prepare_stdin(dir: &Path, args: &ExecArgs, kind: ShimStdin) -> std
 
 /// `hello.features` entry for pipes (spec §12.9).
 pub(super) fn feature() -> Option<&'static str> {
-    if cfg!(target_os = "linux") { Some(FEATURE_STDIN_PIPE) } else { None }
+    if cfg!(unix) { Some(FEATURE_STDIN_PIPE) } else { None }
 }
 
 impl JobStore {
@@ -427,13 +427,13 @@ fn validate_items(
 }
 
 fn secret_exists(state_dir: &Path, name: &str) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use ych_platform::shim::sudo;
         let Ok(_lock) = ych_platform::input::lock_secrets_shared(state_dir) else { return false };
         sudo::read_secret(&state_dir.join("secrets").join(name)).is_ok()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     {
         let _ = (state_dir, name);
         false

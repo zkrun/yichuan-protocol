@@ -739,7 +739,7 @@ fn hello_lists_stdin_pipe() -> R {
     let hello = h.call("hello", &json!({}))?;
     let features: Vec<&str> =
         hello["features"].as_array().ok_or("features")?.iter().filter_map(Value::as_str).collect();
-    if cfg!(target_os = "linux") {
+    if cfg!(unix) {
         assert!(features.contains(&"stdin_pipe"), "hello.features = {features:?}");
     } else {
         assert!(!features.contains(&"stdin_pipe"), "hello.features = {features:?}");

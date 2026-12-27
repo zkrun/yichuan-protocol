@@ -314,7 +314,7 @@ pub(super) fn check_if_match(if_match: Option<&str>, current_sha: Option<&str>) 
 }
 
 fn load_registered_secrets(state_dir: &Path) -> ApiResult<Vec<String>> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     {
         use ych_platform::secret_store;
         let _dir = secret_store::private_dir(state_dir)
@@ -322,7 +322,7 @@ fn load_registered_secrets(state_dir: &Path) -> ApiResult<Vec<String>> {
         secret_store::registered(state_dir)
             .map_err(|_| ErrorBody::new(ErrorCode::Internal, "cannot load private secrets"))
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = state_dir;
         Ok(Vec::new())
@@ -335,7 +335,7 @@ pub(super) fn make_redactor(ctx: &FsCtx) -> ApiResult<Redactor> {
 }
 
 pub(super) struct SecretsGuard {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     _dir: std::fs::File,
 }
 
@@ -343,14 +343,14 @@ pub(super) struct SecretsGuard {
 /// snapshot and its lookups, so `ych secret set` cannot add or change a
 /// secret in the middle of an edit (same protocol as the job shim).
 pub(super) fn lock_secrets(state_dir: &Path) -> ApiResult<SecretsGuard> {
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(unix, windows))]
     {
         let dir = ych_platform::secret_store::private_dir(state_dir)
             .map_err(|_| ErrorBody::new(ErrorCode::Internal, "cannot load private secrets"))?;
         dir.lock_shared().map_err(|_| ErrorBody::new(ErrorCode::Internal, "cannot load private secrets"))?;
         Ok(SecretsGuard { _dir: dir })
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = state_dir;
         Ok(SecretsGuard {})
@@ -367,7 +367,7 @@ impl SecretStore {
     }
 
     pub(super) fn lookup(&self, name: &str) -> Option<String> {
-        #[cfg(any(target_os = "linux", windows))]
+        #[cfg(any(unix, windows))]
         {
             let valid = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
             if !valid {
@@ -377,7 +377,7 @@ impl SecretStore {
             let path = self.state_dir.join("secrets").join(name);
             ych_platform::secret_store::read_secret(&path).ok()
         }
-        #[cfg(not(any(target_os = "linux", windows)))]
+        #[cfg(not(any(unix, windows)))]
         {
             let _ = name;
             None
