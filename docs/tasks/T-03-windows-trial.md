@@ -51,7 +51,7 @@
 6. 主机重启，**先不登录 Windows**，等 3 分钟。客户端运行 `ych x <host> -- hostname`，应直接成功。
    失败的话，登录后再试一次，两次结果都写下来。
 
-## B. Tailscale Funnel
+## B. Tailscale Funnel（2026-12-27 通过，第 7 步没做）
 
 Funnel 会把这台电脑的一个端口开到公网，外人没有令牌就进不来。**开始前向使用者说明这一点，得到同意
 再做。** 先运行 `tailscale funnel status` 和 `tailscale serve status`，已有别的配置就停下来问使用者；
@@ -63,7 +63,8 @@ Funnel 会把这台电脑的一个端口开到公网，外人没有令牌就进�
    **不能**是 `100.` 开头的地址，否则这次测的不是 Funnel。新网址最多要等 10 分钟才能解析。
 3. 客户端：`curl -s -w '\n%{http_code}\n' https://<网址>/v1/whoami`，不带令牌，应得到 401。
 4. 主机：`& $ych pair --url https://<网址>`。应打印一封信，不应有
-   “does not lead to this host yet” 警告。
+   “does not lead to this host yet” 警告。（2026-12-27 实测：有这个警告是正常的，v0.4.3 起改了措辞，见
+   [deploy/funnel.zh-CN.md](../../deploy/funnel.zh-CN.md)。）
 5. 客户端：照信安装，再运行 `ych join <配对码> --as pub` 和 `ych x pub -- hostname`。
 6. 客户端：长等待，每项做 3 次，记录实际耗时。
 
