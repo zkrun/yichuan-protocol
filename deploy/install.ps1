@@ -42,7 +42,7 @@ function Install-Ych {
         if (-not $want -or $want -ne $got) { throw "ych install: checksum mismatch for $file; nothing was installed" }
         # A running program cannot be overwritten, but it can be renamed.
         Remove-Item "$exe.old-*" -Force -ErrorAction SilentlyContinue
-        if (Test-Path $exe) { Move-Item -Force $exe "$exe.old-$PID" }
+        if (Test-Path $exe) { Move-Item $exe "$exe.old-$([IO.Path]::GetRandomFileName())" }
         Move-Item -Force "$tmp\ych.exe" $exe
         Remove-Item "$exe.old-*" -Force -ErrorAction SilentlyContinue
     } finally {
