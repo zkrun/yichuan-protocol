@@ -99,7 +99,7 @@ what the user has to do, and begin once they agree.
 | Answer | Route |
 |---|---|
 | Their own computer or server, where software can be installed | Tailscale on both machines, signed in to the same account. Check this computer with `tailscale status`; if it is not ready, help the user set it up |
-| A web AI or a cloud sandbox without Tailscale | [Tailscale Funnel](deploy/funnel.md): only this computer needs Tailscale. Say first that it opens one entrance to the internet, which nobody can use without a token, and that the sandbox must be allowed to reach `*.ts.net` |
+| A web AI or a cloud sandbox without Tailscale | [Tailscale Funnel](deploy/funnel.md): only this computer needs Tailscale. Say first that it opens one entrance to the internet, which nobody can use without a token, and that the sandbox must be allowed to reach `*.ts.net`. Not for large files (tens of MB) |
 | Not sure | Have the user send this to that agent and bring back the answer: "Can the machine where you run commands install Tailscale? Can it reach any HTTPS address? Are its files kept until the next conversation?" |
 
 - An agent that cannot run commands or reach outside addresses cannot connect either way. Say so.

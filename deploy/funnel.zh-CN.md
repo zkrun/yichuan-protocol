@@ -62,5 +62,14 @@ ych revoke 名字
 
 2026-12-27：Windows 主机（ych v0.4.0，Tailscale 1.104.7），没装 Tailscale 的 Linux 客户端（ych v0.4.2）。
 作业、文件和 `ych wait` 都正常；52 秒和 170 秒的任务各跑 3 次，连接没有被切断；没有令牌、令牌不对和用过的
-配对码都被拒绝。还没试过 Linux 主机，以及 Windows 重启后不登录。Tailscale 把 Funnel 标为测试版，并且限制带宽，
-传大文件可能较慢。
+配对码都被拒绝。还没试过 Linux 主机，以及 Windows 重启后不登录。Tailscale 把 Funnel 标为测试版。
+
+**不适合传大文件。** 同一天用 ych v0.4.5 传 8 MB 文件，各 3 次，取中位数：
+
+| 方向 | 经 Funnel | 这台主机到 Cloudflare 测速点 |
+|---|---|---|
+| 传到主机 | 0.28 MB/s | 2.6 MB/s |
+| 从主机取回 | 0.10 MB/s | 0.86 MB/s |
+
+Tailscale 限制 Funnel 的带宽，没有公布数值；到中转服务器的线路也可能慢，这次没有分开测。命令、代码、日志和几 MB
+的文件够用；几十 MB 以上，请让两边都装 Tailscale 直接连。

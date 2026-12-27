@@ -73,4 +73,15 @@ affected. The last two remove an agent that shall not come back.
 (ych v0.4.2). Jobs, files and `ych wait` worked. Three jobs of 52 s and three of 170 s ended
 without a cut connection. Requests without a token, with a wrong token, and a used code were
 refused. Not tried yet: a Linux host, and a Windows restart without signing in. Tailscale calls
-Funnel a beta and limits its bandwidth, so large files may be slow.
+Funnel a beta.
+
+**Not for large files.** The same day, 8 MiB files with ych v0.4.5, median of three:
+
+| Direction | Over Funnel | This host to a Cloudflare speed test |
+|---|---|---|
+| To the host | 0.28 MB/s | 2.6 MB/s |
+| From the host | 0.10 MB/s | 0.86 MB/s |
+
+Tailscale limits the bandwidth of Funnel and does not say to how much; the way to its relay
+may be slow too, which was not measured apart. It is enough for commands, code, logs and files
+of a few MB. For tens of MB and more, install Tailscale on both sides and connect directly.

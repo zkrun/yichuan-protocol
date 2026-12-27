@@ -84,7 +84,7 @@ Tailscale 让两台机器连得上，SSH 在其中一台上打开 shell，驿传
 | 回答 | 路线 |
 |---|---|
 | 自己的电脑或服务器，能装软件 | Tailscale：两边都装好，登录同一个账号。用 `tailscale status` 检查这台电脑，没装好就带使用者装 |
-| 网页版 AI 或云端沙箱，装不了 Tailscale | [Tailscale Funnel](deploy/funnel.zh-CN.md)：只有这台电脑要装 Tailscale。先说明它会在公网开一个入口，没有令牌的人用不了；沙箱也要允许访问 `*.ts.net` |
+| 网页版 AI 或云端沙箱，装不了 Tailscale | [Tailscale Funnel](deploy/funnel.zh-CN.md)：只有这台电脑要装 Tailscale。先说明它会在公网开一个入口，没有令牌的人用不了；沙箱也要允许访问 `*.ts.net`。不适合传几十 MB 以上的大文件 |
 | 不清楚 | 请使用者把这句话发给那个 agent，再把回答拿回来：“你运行命令的机器能装 Tailscale 吗？能访问任意 HTTPS 网址吗？文件会保留到下次对话吗？” |
 
 - 不能运行命令，或访问不了外部网址的 agent，两条路都接不上，直接告诉使用者。
