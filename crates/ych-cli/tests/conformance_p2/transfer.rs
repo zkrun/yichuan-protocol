@@ -239,13 +239,16 @@ impl ThrottleProxy {
                     };
                     let _ = client.set_nonblocking(false);
                     let _ = server.set_nonblocking(false);
-                    // Short socket timeouts let each copy thread notice
-                    // the proxy's stop flag and exit promptly on drop.
-                    let sock_timeout = Some(Duration::from_millis(100));
-                    let _ = client.set_read_timeout(sock_timeout);
-                    let _ = client.set_write_timeout(sock_timeout);
-                    let _ = server.set_read_timeout(sock_timeout);
-                    let _ = server.set_write_timeout(sock_timeout);
+                    // A short read timeout lets each copy thread notice the
+                    // proxy's stop flag and exit promptly on drop. Writes
+                    // get a long one: on Windows a timed-out send may have
+                    // sent part of the data without saying how much, so a
+                    // short timeout with a retry garbles the TLS stream.
+                    // Drop ends a blocked write by shutting the socket down.
+                    for socket in [&client, &server] {
+                        let _ = socket.set_read_timeout(Some(Duration::from_millis(100)));
+                        let _ = socket.set_write_timeout(Some(Duration::from_secs(10)));
+                    }
                     let (Ok(c_r), Ok(s_w), Ok(reg_c), Ok(reg_s)) =
                         (client.try_clone(), server.try_clone(), client.try_clone(), server.try_clone())
                     else {
@@ -400,7 +403,13 @@ fn copy_paced(mut src: TcpStream, mut dst: TcpStream, opts: CopyOpts) {
             match dst.write(&chunk[written..]) {
                 Ok(0) => break,
                 Ok(w) => written += w,
-                Err(ref e) if is_retryable_io(e) => continue,
+                Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(ref e) if is_socket_timeout(e) => {
+                    // The stream cannot be continued (see `spawn`): cut it.
+                    let _ = src.shutdown(std::net::Shutdown::Both);
+                    let _ = dst.shutdown(std::net::Shutdown::Both);
+                    return;
+                }
                 Err(_) => break,
             }
         }
