@@ -1027,11 +1027,28 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_record_is_not_a_missing_transfer() {
-        let dir = std::env::temp_dir();
-        assert!(matches!(load_meta(&dir.join("ych-no-such-record.json")), Ok(None)));
-        // A directory cannot be read as a file on any system.
-        assert!(matches!(load_meta(&dir), Err(e) if e.error.code == ErrorCode::Unavailable));
+    fn unreadable_record_is_not_a_missing_transfer() -> io::Result<()> {
+        let path = std::env::temp_dir().join(format!("ych-record-{}-{}", std::process::id(), now_ms()));
+        assert!(matches!(load_meta(&path), Ok(None)));
+        // On Windows another program holds the file; elsewhere a directory
+        // stands for a file that cannot be read.
+        #[cfg(windows)]
+        let held = {
+            use std::os::windows::fs::OpenOptionsExt;
+            OpenOptions::new().create_new(true).write(true).share_mode(0).open(&path)?
+        };
+        #[cfg(not(windows))]
+        std::fs::create_dir(&path)?;
+        let read = load_meta(&path);
+        #[cfg(windows)]
+        {
+            drop(held);
+            std::fs::remove_file(&path)?;
+        }
+        #[cfg(not(windows))]
+        std::fs::remove_dir(&path)?;
+        assert!(matches!(read, Err(e) if e.error.code == ErrorCode::Unavailable));
+        Ok(())
     }
 
     #[test]
