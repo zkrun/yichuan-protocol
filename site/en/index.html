@@ -151,48 +151,28 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </section>
 
 <section id="handles" class="wrap on-line">
-  <h2>What else it takes care of</h2>
+  <h2>Where AI agents get stuck</h2>
+  <p class="lead">The agent types the commands; <code>ych</code> brings its own guide. You only say what you want done.</p>
   <div class="feats">
     <article>
-<pre class="spec sheet" tabindex="0" aria-label="Terminal: answering a prompt"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
-● demo j8 <em>awaiting_input</em> 3.2s  …
-⌨ waiting for input (Confirm, silent for 0.8s)
-<span class="ask">Deploy to production? [y/N]</span>
-
-<span class="cmd">$ ych in demo j8 y</span>
-✎ demo j8 n=1 delivered running</code></pre>
       <h3>A program stops to ask</h3>
-      <p>The job turns <code>awaiting_input</code> and the prompt comes back with it. Answer with <code>ych in</code>. For full-screen programs, read the screen and send keys.</p>
+      <p class="usual"><b>Usually</b>A deploy asks “Continue?” halfway. The agent never sees the question and waits until it times out.</p>
+      <p class="with"><b>Yichuan</b>The question reaches the agent. It can check with you, answer, and the deploy goes on. Linux hosts only for now.</p>
     </article>
     <article>
-      <div class="spec sheet watch">
-        <p><code>ych wait demo --port 127.0.0.1:8080</code></p>
-        <ol aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li class="up"></li></ol>
-        <p class="tag">8080 is up, back at once</p>
-      </div>
       <h3>A service is starting</h3>
-      <p>Wait on the host for a port, URL, file or line of output. No <code>sleep</code> loops.</p>
+      <p class="usual"><b>Usually</b>The agent guesses how long to wait: too short fails, too long wastes time.</p>
+      <p class="with"><b>Yichuan</b>The host watches for it and tells the agent as soon as the site answers.</p>
     </article>
     <article>
-<pre class="spec sheet masked" tabindex="0" aria-label="A config file with secrets redacted"><code>DB_HOST=127.0.0.1
-DB_USER=app
-DB_PASSWORD=<b>[REDACTED:3fa1]</b>
-API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
-      <h3>A password slips into output</h3>
-      <p>Recognised secrets become placeholders. Write them back unchanged when editing a config file, and the host fills in the real values.</p>
+      <h3>A password in the output</h3>
+      <p class="usual"><b>Usually</b>It ends up in the agent’s conversation along with the log.</p>
+      <p class="with"><b>Yichuan</b>Passwords it recognises are masked on the host before the agent gets the output.</p>
     </article>
     <article>
-      <div class="spec sheet edit">
-        <p class="file"><span>site.conf</span><span>change 42</span></p>
-<pre tabindex="0" aria-label="A change and its undo"><code>  server {
-<del>-   listen 8080;</del>
-<ins>+   listen 80800;</ins>
-    root /srv/app;
-  }</code></pre>
-        <p class="back"><code>ych undo demo 42</code><span>back to <code>listen 8080;</code></span></p>
-      </div>
       <h3>An edit goes wrong</h3>
-      <p>Changes are journaled. Find the entry with <code>ych log</code> and restore it with <code>ych undo</code>. If the file has changed again since, undo refuses to overwrite it.</p>
+      <p class="usual"><b>Usually</b>No copy was kept, so the agent rewrites the file from memory.</p>
+      <p class="with"><b>Yichuan</b>Every edit made through Yichuan keeps the old version. One command brings it back.</p>
     </article>
   </div>
 </section>

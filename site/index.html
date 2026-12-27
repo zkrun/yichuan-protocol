@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#005c42">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preload" href="/fonts/yichuan-title-9.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yichuan-title-10.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -28,7 +28,7 @@
     <nav aria-label="页内导航">
       <a class="nav-in" href="#run">怎么跑</a>
       <a class="nav-in" href="#ssh">和 SSH 的区别</a>
-      <a class="nav-in" href="#handles">还能做什么</a>
+      <a class="nav-in" href="#handles">解决什么</a>
       <a class="nav-in" href="#start">开始用</a>
       <a href="/en/" hreflang="en" lang="en">English</a>
       <a href="https://github.com/zkrun/yichuan-protocol">GitHub</a>
@@ -151,48 +151,28 @@ test store::resume_after_restart ... <em class="bad">FAILED</em>
 </section>
 
 <section id="handles" class="wrap on-line">
-  <h2>还管这些事</h2>
+  <h2>AI 干活常卡在这里</h2>
+  <p class="lead">命令都由 AI 来敲，说明书 <code>ych</code> 自带。你只管交代要做什么。</p>
   <div class="feats">
     <article>
-<pre class="spec sheet" tabindex="0" aria-label="程序等待回答的终端示例"><code><span class="cmd">$ ych x demo --pipe -- ./deploy.sh</span>
-● demo j8 <em>awaiting_input</em> 3.2s  …
-⌨ waiting for input (Confirm, silent for 0.8s)
-<span class="ask">Deploy to production? [y/N]</span>
-
-<span class="cmd">$ ych in demo j8 y</span>
-✎ demo j8 n=1 delivered running</code></pre>
       <h3>程序停下来问</h3>
-      <p>作业状态变成 <code>awaiting_input</code>，提示文字一并返回，用 <code>ych in</code> 回答。全屏程序可以取屏幕、发按键。</p>
+      <p class="usual"><b>平时</b>部署到一半问“要继续吗”，AI 看不到这句话，干等到超时。</p>
+      <p class="with"><b>用驿传</b>问题会送到 AI 手上。它可以先来问你，再替你回答，部署接着往下走。目前限 Linux 主机。</p>
     </article>
     <article>
-      <div class="spec sheet watch">
-        <p><code>ych wait demo --port 127.0.0.1:8080</code></p>
-        <ol aria-hidden="true"><li></li><li></li><li></li><li></li><li></li><li class="up"></li></ol>
-        <p class="tag">8080 开了，立刻返回</p>
-      </div>
-      <h3>等服务起来</h3>
-      <p>在主机一侧等端口、URL、文件或某行输出，不必写 <code>sleep</code> 循环。</p>
+      <h3>服务还没起来</h3>
+      <p class="usual"><b>平时</b>AI 猜一个时间等着，猜短了报错，猜长了白等。</p>
+      <p class="with"><b>用驿传</b>主机替它盯着，网站一能打开就通知它，马上做下一步。</p>
     </article>
     <article>
-<pre class="spec sheet masked" tabindex="0" aria-label="脱敏后的配置文件示例"><code>DB_HOST=127.0.0.1
-DB_USER=app
-DB_PASSWORD=<b>[REDACTED:3fa1]</b>
-API_TOKEN=<b>[REDACTED:9c07]</b></code></pre>
-      <h3>密码混进输出</h3>
-      <p>识别到的秘密换成占位符。改配置文件时占位符可以原样写回，由主机还原成真实值。</p>
+      <h3>输出里有密码</h3>
+      <p class="usual"><b>平时</b>密码跟着日志进了 AI 的对话记录。</p>
+      <p class="with"><b>用驿传</b>认得出的密码先在主机上遮住，再交给 AI。</p>
     </article>
     <article>
-      <div class="spec sheet edit">
-        <p class="file"><span>site.conf</span><span>改动 42</span></p>
-<pre tabindex="0" aria-label="一处改动和它的撤销"><code>  server {
-<del>-   listen 8080;</del>
-<ins>+   listen 80800;</ins>
-    root /srv/app;
-  }</code></pre>
-        <p class="back"><code>ych undo demo 42</code><span>回到 <code>listen 8080;</code></span></p>
-      </div>
       <h3>文件改错了</h3>
-      <p>改动记入日志。用 <code>ych log</code> 找到那一条，<code>ych undo</code> 恢复；文件后来又变过，就拒绝覆盖。</p>
+      <p class="usual"><b>平时</b>没留底稿，AI 只能凭记忆改回去。</p>
+      <p class="with"><b>用驿传</b>AI 用驿传改文件，每次都留底，一条命令就能恢复原样。</p>
     </article>
   </div>
 </section>
