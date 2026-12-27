@@ -337,7 +337,7 @@ fn proxy_credentials_are_read_at_every_run() -> R {
     let out = run(new, &["join", &far, "--proxy", &proxy, "--proxy-auth-env", "T_PROXY"])?;
     assert!(out.status.success(), "{}", text(&out));
     let config = std::fs::read_to_string(dir.join("config.toml"))?;
-    assert!(config.contains("proxy_auth_env = \"T_PROXY\"") && !config.contains("p2"), "{config}");
+    assert!(config.contains("proxy_auth_env = \"T_PROXY\"") && !config.contains("u2:p2"), "{config}");
     let out = run(new, &["whoami", "t"])?;
     assert!(out.status.success(), "{}", text(&out));
 

@@ -468,10 +468,10 @@ whether Windows offers it.
 - **Task mode.** The task `\ych` starts ychd at boot and, by a trigger that
   repeats every minute and does nothing while ychd runs, within about a
   minute after it ended for any reason. Task Scheduler runs every task in a
-  Job Object. ychd checks that job at startup: if it allows neither explicit
-  nor silent breakaway, ychd logs the reason and exits non-zero before it
-  listens. Shims therefore leave the task's job as below, and ending the task
-  or restarting ychd does not affect running jobs.
+  Job Object. ychd checks that job at startup and logs it if it allows
+  neither explicit nor silent breakaway. Shims leave the task's job as below
+  where Windows allows it; then ending the task or restarting ychd does not
+  affect running jobs.
   ychd is stopped through a named event whose DACL admits only the account,
   Administrators and SYSTEM; it then shuts down as on SIGTERM on Linux.
   `ych daemonctl restart` does this and starts the task again.
@@ -489,14 +489,13 @@ whether Windows offers it.
   `PROC_THREAD_ATTRIBUTE_JOB_LIST` returns `ERROR_ACCESS_DENIED`, it is
   retried once with `CREATE_BREAKAWAY_FROM_JOB`; a second failure fails the
   start, so a child never runs outside its job. The shim itself is started
-  detached from the daemon's Job Object (`CREATE_BREAKAWAY_FROM_JOB`); a
-  shim that cannot leave the daemon's job fails to start and is never run
-  inside it, so stopping or restarting the service does not affect running
-  jobs. Breakaway can leave the daemon's own job yet keep the shim in an
-  enclosing job that forbids breakaway (nested jobs), so the shim checks
-  at its start, before it creates the job's Job Object, that it is in no
-  job at all; if it is, it starts nothing and publishes `exit.json` with
-  `error` (`shim inside an inherited job`). `pid.json` (`pgid` = child pid) is published before the child is
+  detached from the daemon's Job Object (`CREATE_BREAKAWAY_FROM_JOB`), so
+  stopping or restarting the service does not affect running jobs. If Windows
+  denies breakaway twice, the shim is started without it; breakaway can also
+  leave the shim in an enclosing job (nested jobs). In both cases the shim
+  runs inside that job and ychd logs once that jobs may end when ychd is
+  stopped or restarted. A job ended that way has no `exit.json` and is
+  reported as `lost`. `pid.json` (`pgid` = child pid) is published before the child is
   resumed. Any failure after the child was created terminates the job and
   waits for the child before `exit.json` is published with `error`. The
   supervision loop waits at the same time for the main process to exit,

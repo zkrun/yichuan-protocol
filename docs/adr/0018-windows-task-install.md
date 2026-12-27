@@ -3,6 +3,7 @@
 - Status: accepted (#86); effect on saved credentials is checked in the W-07 acceptance
 - Date: 2026-12-25
 - Changes ADR-0017 item 1: the SCM service becomes the optional mode
+- Decision 3 is replaced by ADR-0023
 
 ## Context
 A service that runs as a user needs that user's password. Most Windows users sign in to a

@@ -754,8 +754,7 @@ pub(super) fn powershell_exe() -> Res<PathBuf> {
 /// affect running jobs." Start a job that runs at least 30 s until a stop file
 /// appears (200 ms poll, then exit 7); `sc.exe stop` + `sc.exe start` leaves
 /// the same job: same `pid.json`, the same named Job Object verifies and has
-/// active processes; the stop file then yields exit 7 through `ych wait`. The
-/// service process is not given `YCH_TEST_SHIM_IN_JOB`.
+/// active processes; the stop file then yields exit 7 through `ych wait`.
 #[test]
 fn jobs_survive_service_restart() -> R {
     let _serial = service_lock();

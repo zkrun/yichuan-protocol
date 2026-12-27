@@ -215,9 +215,10 @@ Token 以 `Authorization: Bearer` 头注入。客户端机器上 `ych whoami win
   只有 `-Mode Service` 才需要账户凭证，此时用该账户在本机的**本地账号名**
   （`-Account <本地账号名>`）安装，提示输入的是该账户的**账户密码，不是 PIN**。
   注意 Windows 账户密码与 PIN 不同。
-- **任务方式的 Job 限制**：任务计划程序把任务放在一个 Job Object 里，`ychd` 启动时检查该 Job
-  是否允许子进程脱离（`BREAKAWAY_OK` / `SILENT_BREAKAWAY_OK`）；不允许时写
-  `ychd: the scheduled task's job forbids breakaway (limit flags 0x…)` 并以 1 退出，不开端口。
+- **任务方式的 Job 限制**：任务计划程序把任务放在一个 Job Object 里。作业默认会脱离它，所以重启 `ychd`
+  不影响正在跑的作业。有些电脑不允许脱离，作业就在里面运行，`ychd.log` 会写一行
+  `ychd: Windows keeps the jobs in a Job Object around ychd …`。在这种电脑上，停止或重启 `ychd`
+  可能会结束正在跑的作业，它们的状态会是 `lost`；重启前先等作业跑完。
 - **任务方式的 `ych panic` 要在管理员窗口运行**：ychd 和它的作业是提权运行的。普通窗口里的
   `ych panic` 能锁住主机，但结束不了作业：打印 `could not stop …`，以 1 退出，主机保持锁定，
   作业还在跑。在管理员 PowerShell 里再运行一次，退出码为 0 才表示作业都已结束。

@@ -152,8 +152,6 @@ jobs:
           rustup target add "$TARGET"
 
       - name: Run all tests
-        env:
-          YCH_TEST_SHIM_IN_JOB: 1 # see ./check
         run: cargo test --locked --workspace --target "$TARGET" --no-fail-fast -- --quiet
 
       - name: Build
