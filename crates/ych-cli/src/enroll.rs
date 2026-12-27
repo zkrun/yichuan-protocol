@@ -46,6 +46,16 @@ const REFUSE_INVALID: u8 = 8;
 /// `cert`, `key` or `authorized_clients` not at the paths enroll manages.
 const REFUSE_PATHS: u8 = 9;
 
+/// The TOML table header of a host. Quoted only where TOML needs it: people
+/// and scripts look for `[hosts.NAME]`.
+pub(crate) fn host_table(name: &str) -> String {
+    if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        format!("[hosts.{name}]")
+    } else {
+        format!("[hosts.\"{name}\"]")
+    }
+}
+
 /// A listener that a tunnel on this host can forward to (spec §6.6).
 pub(super) fn plain_bearer(l: &ych_server::config::Listen) -> bool {
     l.auth == ych_server::config::AuthMode::Bearer && !l.use_tls()
@@ -317,7 +327,7 @@ pub(super) async fn run(cli: &super::Cli, opts: &Options) -> Result<u8> {
         .await
         .context("SSH enrollment timed out")??;
     if pin.is_none() {
-        text.push_str(&format!("\n[hosts.\"{name}\"]\nurl = \"{url}\"\nfp = \"{fp}\"\n"));
+        text.push_str(&format!("\n{}\nurl = \"{url}\"\nfp = \"{fp}\"\n", host_table(name)));
         replace_config(path, &text)?;
     }
     super::print_json_or(cli, &serde_json::json!({"host":name,"fp":fp}), || format!("{name} {fp}"));

@@ -305,7 +305,7 @@ fn join_through_a_proxy_keeps_the_proxy() -> R {
     let out = client(&dir, &["join", &far, "--proxy", &proxy])?;
     assert!(out.status.success(), "{}", text(&out));
     let config = std::fs::read_to_string(dir.join("config.toml"))?;
-    assert!(config.contains(&format!("proxy = \"{proxy}\"")), "{config}");
+    assert!(config.contains(&format!("proxy = \"{proxy}\"")) && config.contains("\n[hosts.t]\n"), "{config}");
     let out = client(&dir, &["whoami", "t"])?;
     assert!(out.status.success(), "{}", text(&out));
     Ok(())
@@ -321,7 +321,8 @@ fn proxy_credentials_are_read_at_every_run() -> R {
     let daemon = fields[2].trim_start_matches("https://").to_owned();
     fields[2] = "https://host.invalid:7022";
     let far = fields.join(",");
-    // The proxy wants u2:p2.
+    // The proxies want u2:p2 and u2:p@/2%40.
+    let odd = format!("http://127.0.0.1:{}", connect_proxy(daemon.clone(), Some("dTI6cEAvMiU0MA=="))?);
     let proxy = format!("http://127.0.0.1:{}", connect_proxy(daemon, Some("dTI6cDI="))?);
     let dir = new_dir(&h, "rotating")?;
     let run = |credentials: Option<&str>, args: &[&str]| -> Res<Output> {
@@ -343,11 +344,18 @@ fn proxy_credentials_are_read_at_every_run() -> R {
     let asked = Instant::now();
     let out = run(Some("u1:synthpw"), &["whoami", "t"])?;
     let said = text(&out);
-    assert!(!out.status.success() && said.contains("proxy authorization required"), "{said}");
+    assert!(!out.status.success() && said.contains("the proxy refused the user name and password"), "{said}");
     assert!(!said.contains("synthpw"), "{said}");
     assert!(asked.elapsed() < Duration::from_secs(20), "{:?}", asked.elapsed());
     let out = run(None, &["whoami", "t"])?;
     assert!(!out.status.success() && text(&out).contains("T_PROXY is not set"), "{}", text(&out));
+
+    // A pair is taken literally, also through a dotted name that needs quotes.
+    let join = ["join", &far, "--as", "a.b", "--proxy", &odd, "--proxy-auth-env", "T_PROXY"];
+    let out = run(Some("u2:p@/2%40"), &join)?;
+    assert!(out.status.success(), "{}", text(&out));
+    let config = std::fs::read_to_string(dir.join("config.toml"))?;
+    assert!(config.contains("\n[hosts.\"a.b\"]\n"), "{config}");
     Ok(())
 }
 

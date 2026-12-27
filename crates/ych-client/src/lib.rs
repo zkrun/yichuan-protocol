@@ -74,8 +74,8 @@ pub struct HostEntry {
     #[serde(default)]
     pub proxy: Option<String>,
     /// Environment variable with the user name and password for `proxy`, read
-    /// at every run: a proxy URL or `user:password`, escaped as in a URL. For
-    /// sandboxes that get new credentials in each session.
+    /// at every run: a proxy URL (escaped as every URL) or `user:password`
+    /// taken literally. For sandboxes that get new credentials in each session.
     #[serde(default)]
     pub proxy_auth_env: Option<String>,
     /// File with this host's bearer token, relative to the config file
@@ -261,19 +261,53 @@ fn url_has_userinfo(url: &str) -> bool {
     rest.split(['/', '?', '#']).next().unwrap_or("").contains('@')
 }
 
-/// Put the credentials from `source`, a proxy URL or `user:password`, into
-/// `proxy`. Errors never show either.
+/// Put the credentials from `source`, a proxy URL or a literal
+/// `user:password`, into `proxy`. Errors never show either.
 fn with_credentials(proxy: &str, source: &str) -> Result<String> {
     ensure!(!url_has_userinfo(proxy), "the proxy URL already has a user name");
     let info = match source.split_once("://") {
         Some((_, rest)) => {
             let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-            authority.rsplit_once('@').context("the URL in that variable has no user name")?.0
+            let (info, _) = authority
+                .rsplit_once('@')
+                .context("the URL in that variable has no user name, or a / ? # in its password is not escaped")?;
+            info.to_owned()
         }
-        None => source.rsplit_once('@').map_or(source, |(info, _)| info),
+        // `user:password@HOST:PORT` of this very proxy is a URL without its
+        // scheme. Any other `@` belongs to the password.
+        None => match source.rsplit_once('@') {
+            Some((info, address)) if proxy_host(address).eq_ignore_ascii_case(proxy_host(proxy)) => info.to_owned(),
+            _ => match source.split_once(':') {
+                Some((user, password)) => format!("{}:{}", escape(user), escape(password)),
+                None => escape(source),
+            },
+        },
     };
     let (scheme, rest) = proxy.split_once("://").unwrap_or(("http", proxy));
     Ok(format!("{scheme}://{info}@{rest}"))
+}
+
+/// `HOST` of `[scheme://]HOST[:PORT][/]`.
+fn proxy_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split('/').next().unwrap_or("");
+    match authority.rsplit_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => authority,
+    }
+}
+
+/// Percent-encode everything but RFC 3986 unreserved characters.
+fn escape(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// Parse a host URL exactly as requests will (reqwest's WHATWG parser) and
@@ -586,6 +620,7 @@ impl Client {
             if let Some(key) = &idem {
                 req = req.header("idempotency-key", key);
             }
+            let mut relay_refused = false;
             let result: Result<R, CallError> = match req.send().await {
                 Ok(resp) => {
                     let decoded: Result<R, CallError> = decode(resp).await;
@@ -608,6 +643,7 @@ impl Client {
                 Err(e) => {
                     if let Some(msg) = self.relay_bridge.as_ref().and_then(relay::RelayBridge::take_last_error) {
                         if msg.contains("401") || msg.contains("403") || msg.contains("400") || msg.contains("404") {
+                            relay_refused = true;
                             Err(CallError::Transport(anyhow!("{msg}")))
                         } else {
                             Err(CallError::Transport(anyhow::Error::new(e).context(msg)))
@@ -622,20 +658,35 @@ impl Client {
             {
                 self.clear_hello_cache();
             }
-            let Err(CallError::Transport(ref error)) = result else { return result };
-            let Some(e) = error.downcast_ref::<reqwest::Error>() else { return result };
-            if is_pin_failure(e) || proxy_refused(e) || e.is_builder() || self.remaining() <= Duration::from_secs(2) {
-                return result;
+            let error = match result {
+                Err(CallError::Transport(error)) => error,
+                settled => return settled,
+            };
+            let failure = error.downcast_ref::<reqwest::Error>();
+            let connect = failure.is_some_and(reqwest::Error::is_connect);
+            // Earlier attempts count: one of them may have reached the host.
+            let never_sent =
+                replay.is_none() && (connect || relay_refused || failure.is_some_and(reqwest::Error::is_builder));
+            let again = self.remaining() > Duration::from_secs(2)
+                && failure.is_some_and(|e| {
+                    !is_pin_failure(e) && !proxy_refused(e) && !e.is_builder() && (connect || idem.is_some())
+                });
+            if again {
+                if connect {
+                    self.run_preconnect().await;
+                } else {
+                    replay = replay.or(sent);
+                }
             }
-            if e.is_connect() {
-                self.run_preconnect().await;
-            } else if idem.is_some() {
-                replay = replay.or(sent);
-            } else {
-                return result;
-            }
-            if self.remaining() <= Duration::from_secs(1) {
-                return result;
+            if !again || self.remaining() <= Duration::from_secs(1) {
+                let mut error = in_plain_words(error);
+                if op == "exec" && !never_sent {
+                    error = error.context(format!(
+                        "the command may have started; look for it with `ych jobs {}` before you run it again",
+                        self.host
+                    ));
+                }
+                return Err(CallError::Transport(error));
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
@@ -714,7 +765,7 @@ impl Client {
 
     /// Wait for a job until it finishes, waits for input (rev 4), or the budget runs out.
     pub async fn wait(&self, job: &str, view: Option<View>) -> Result<JobResult, CallError> {
-        let first = self.wait_once(job, &view).await?;
+        let first = self.wait_once(job, &view).await.map_err(|e| self.still_there(job, e))?;
         self.wait_loop(first, view).await
     }
 
@@ -737,10 +788,23 @@ impl Client {
                 // for instance. The job is known: report its last state, so
                 // that the caller waits again instead of seeing a failure.
                 Err(CallError::Transport(e)) if self.remaining().is_zero() && timed_out(&e) => break,
-                Err(e) => return Err(e),
+                Err(e) => return Err(self.still_there(&result.job, e)),
             }
         }
         Ok(result)
+    }
+
+    /// Losing the connection does not end a job: name it in the error, so that
+    /// the caller continues with it instead of starting the command again.
+    fn still_there(&self, job: &str, e: CallError) -> CallError {
+        match e {
+            CallError::Transport(e) => CallError::Transport(e.context(format!(
+                "lost contact with job {job}, which may still be running; \
+                 do not start it again, continue with `ych wait {} {job}`",
+                self.host
+            ))),
+            answer => answer,
+        }
     }
 
     fn poll_ms(&self) -> u64 {
@@ -775,6 +839,23 @@ fn proxy_refused(e: &reqwest::Error) -> bool {
         next = cause.source();
     }
     false
+}
+
+/// Say which kind of connection failure this is; the details stay behind it.
+fn in_plain_words(error: anyhow::Error) -> anyhow::Error {
+    let Some(e) = error.downcast_ref::<reqwest::Error>() else { return error };
+    let what = if is_pin_failure(e) {
+        "the certificate does not match the pinned fingerprint (fp): the host was set up again, or this is another machine"
+    } else if proxy_refused(e) {
+        "the proxy refused the user name and password (407), the host was not reached"
+    } else if e.is_connect() {
+        "cannot connect to the host"
+    } else if e.is_timeout() {
+        "no answer from the host in time"
+    } else {
+        return error;
+    };
+    error.context(what)
 }
 
 async fn decode<R: DeserializeOwned>(resp: reqwest::Response) -> Result<R, CallError> {
@@ -1158,9 +1239,15 @@ mod tests {
     #[test]
     fn proxy_credentials_come_from_a_url_or_a_pair() -> Result<()> {
         let proxy = "http://proxy.example:3130";
-        for source in ["http://u:p%40w@other.example:8080/", "u:p%40w@other.example:8080", "u:p%40w"] {
+        for source in ["http://u:p%40w@other.example:8080/", "u:p%40w@proxy.example:8080", "u:p@w"] {
             assert_eq!(with_credentials(proxy, source)?, "http://u:p%40w@proxy.example:3130", "{source}");
         }
+        // A pair is literal: nothing in it is an escape or ends the password.
+        assert_eq!(
+            with_credentials(proxy, "u:1/a?b#c:d%40@é")?,
+            "http://u:1%2Fa%3Fb%23c%3Ad%2540%40%C3%A9@proxy.example:3130"
+        );
+        assert_eq!(with_credentials(proxy, "token")?, "http://token@proxy.example:3130");
         assert_eq!(with_credentials("proxy.example:3130", "u:p")?, "http://u:p@proxy.example:3130");
         assert_eq!(with_credentials("socks5h://127.0.0.1:1055", "u:p")?, "socks5h://u:p@127.0.0.1:1055");
         assert!(with_credentials(proxy, "http://other.example:8080").is_err());
@@ -1255,7 +1342,35 @@ mod tests {
         let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port(); // closed after drop
         let cfg = config_for(&dir, &format!("https://127.0.0.1:{port}"))?;
         let client = Client::new(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3))?;
-        assert!(client.wait_loop(first, None).await.is_err());
+        let fresh = Client::new(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3))?;
+        for lost in [client.wait_loop(first, None).await, fresh.wait("j1", None).await] {
+            let said = lost.err().ok_or("waited without a host")?.to_string();
+            assert!(said.contains("`ych wait t j1`") && said.contains("cannot connect to the host"), "{said}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// Without an answer to `exec` the caller learns whether the command can
+    /// have started: yes after a request was sent, no without a connection.
+    #[tokio::test]
+    async fn an_unanswered_exec_says_whether_it_may_have_started() -> std::result::Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = unique_temp_dir("unanswered");
+        let args = || serde_json::from_value::<ExecArgs>(serde_json::json!({"sh": "true"}));
+        // Plain HTTP on loopback (bearer mode): the request itself is sent.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let mut cfg = config_for(&dir, &format!("http://{}", silent.local_addr()?))?;
+        cfg.hosts.get_mut("t").ok_or("no host")?.fp.clear();
+        let client = Client::with_bearer_token(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3), None)?;
+        let said = client.exec(args()?).await.err().ok_or("an answer from nobody")?.to_string();
+        assert!(said.contains("may have started") && said.contains("`ych jobs t`"), "{said}");
+
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port(); // closed after drop
+        let cfg = config_for(&dir, &format!("https://127.0.0.1:{port}"))?;
+        let client = Client::new(&cfg, "t", Instant::now() + RESERVE + Duration::from_secs(3))?;
+        let said = client.exec(args()?).await.err().ok_or("an answer from nobody")?.to_string();
+        assert!(said.contains("cannot connect to the host") && !said.contains("may have started"), "{said}");
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
