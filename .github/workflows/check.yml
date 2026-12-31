@@ -1,10 +1,27 @@
 name: check
 
+# Skipped when a change touches only the texts and pictures listed here. Tests
+# read docs/AGENT*.md, docs/client.md, spec/, deploy/ and examples/: never list those.
 on:
   pull_request:
     branches: [main]
+    paths-ignore: &texts
+      - README.md
+      - README.zh-CN.md
+      - AGENTS.md
+      - CLAUDE.md
+      - STATUS.md
+      - site/**
+      - docs/mcp.md
+      - docs/adr/**
+      - docs/design/**
+      - docs/images/**
+      - docs/releases/**
+      - docs/reviews/**
+      - docs/tasks/**
   push:
     branches: [main]
+    paths-ignore: *texts
   workflow_dispatch:
 
 permissions: {}
