@@ -114,6 +114,10 @@ A protocol change = `spec/spec.md` + `ych-proto` types + a conformance test,
   for them, and the Windows result is in the `<!-- ych-check-windows -->` comment.
   The `macos` job (macos-15, the same `./check`) must pass too; tests that need `/proc`
   or tmux are marked `linux-only`.
+  A change that touches only texts and pictures (`paths-ignore` in
+  `.github/workflows/check.yml`: README, STATUS, `site/`, most of `docs/`) starts no
+  run and needs no result to merge. Before a test or the program reads one of those
+  files, take it off that list.
   Get the full `./check` from Linux: once W0-05 is merged, CI
   runs it on every PR. The merge gate is that run's conclusion (Actions API); the
   comment `<!-- ych-check -->` it keeps (tested commit, passed / failed / ignored per
