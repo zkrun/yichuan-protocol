@@ -2,19 +2,21 @@
 
 [English](README.md) · **简体中文** · [项目介绍页](https://yichuan-protocol.pages.dev/)
 
-驿传是给 AI agent 用的远程执行协议。远端主机上的守护进程保管作业、输出和传输进度，
-命令行工具 `ych` 走 HTTPS + JSON，用完即走。连接断了，或者撞上 60 到 120 秒的工具调用
-上限，agent 都可以凭作业号回来接着等。
+让 AI agent 在你自己的电脑和服务器上跑长任务。主机上的一个小守护进程保管作业和输出，
+连接断了，或者撞上 60 到 120 秒的工具调用上限，什么都不会丢：agent 凭作业号回来接着等。
 
-```console
-$ ych x demo -- cargo test --workspace
-● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ still running, keep waiting: ych wait demo j7 --since 11241
-$ ych wait demo j7 --since 11241
-● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
+能用 shell 的 agent 直接用 `ych` 命令。Claude Code、Cursor 等 MCP 客户端也可以把它当作
+[MCP 服务器](docs/mcp.md)，接好主机后运行：
+
+```sh
+claude mcp add ych -- ych mcp
 ```
 
-示意，省略了作业输出。
+![一次启动测试的工具调用在 20 秒后被掐断；ych jobs demo 显示作业 j1 还在运行，ych wait demo j1 拿回全部输出和退出码 1。](docs/images/demo.gif)
+
+用 v0.6.0 和一套小的示例测试实录，等待时间有压缩。
+
+[接上一台主机](#接上一台主机)只要一条命令。
 
 ## 能做什么
 
@@ -27,7 +29,7 @@ $ ych wait demo j7 --since 11241
 - **等待和交互。** 等端口、URL、文件或某行输出；回答程序的提问，操作全屏程序（Linux 主机）。
 - **四种接入方式。** 直连或经[自建中继](deploy/relay.zh-CN.md)，用核对指纹的 Ed25519 密钥加 TLS 1.3；经
   [Tailscale Funnel](deploy/funnel.zh-CN.md) 或 [Cloudflare Tunnel](deploy/cloudflare.zh-CN.md) 走 HTTPS，用令牌。
-- **MCP。** `ych mcp` 让 [MCP 客户端](docs/mcp.md)也能执行命令、管理作业、读写文本文件。
+- **MCP。** `ych mcp` 把命令、作业和文本文件做成十个 [MCP 工具](docs/mcp.md)，走 stdio 或 HTTP。
 
 ## 和 SSH、Tailscale 的区别
 

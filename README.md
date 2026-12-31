@@ -2,23 +2,24 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project page](https://yichuan-protocol.pages.dev/en/)
 
-Remote execution for AI agents. A stateless CLI (`ych`) talks HTTPS + JSON to
-a small daemon on the remote host. The daemon owns the jobs and their output,
-so a long task survives a disconnect or a 60–120 s tool-call limit: the agent
-comes back with the job id and keeps waiting.
+Let AI agents run long jobs on your own machines. A small daemon on the host
+keeps the jobs and their output, so nothing is lost when the connection drops or
+a tool call hits its 60–120 s limit: the agent comes back with the job id and
+keeps waiting.
 
-驿传 was China's old relay post: riders changed horses at each station and the
-letter kept moving.
+An agent with a shell uses the `ych` command. Claude Code, Cursor and other MCP
+clients can also use it as an [MCP server](docs/mcp.md), once a host is connected:
 
-```console
-$ ych x demo -- cargo test --workspace
-● demo j7 running 88.0s cwd=/home/demo/app  out 1.2KB  err 9.8KB  163 lines
-→ still running, keep waiting: ych wait demo j7 --since 11241
-$ ych wait demo j7 --since 11241
-● demo j7 exit=101 412.6s cwd=/home/demo/app  out 183.0KB  err 11.4KB  2210 lines
+```sh
+claude mcp add ych -- ych mcp
 ```
 
-Illustrative; the job output is left out.
+![A tool call that starts a test run is cut off after 20 seconds. "ych jobs demo" shows job j1 still running, and "ych wait demo j1" returns its full output and exit code 1.](docs/images/demo.gif)
+
+Recorded with v0.6.0 and a small sample test suite; waiting time is shortened.
+
+[Connect a host](#connect-a-host) takes one command. 驿传 was China's old relay
+post: riders changed horses at each station and the letter kept moving.
 
 ## What it does
 
@@ -34,8 +35,8 @@ Illustrative; the job output is left out.
   with pinned Ed25519 keys over TLS 1.3; or over HTTPS with a bearer token,
   through [Tailscale Funnel](deploy/funnel.md) or
   [Cloudflare Tunnel](deploy/cloudflare.md).
-- **MCP.** `ych mcp` offers commands, jobs and text files to an
-  [MCP client](docs/mcp.md).
+- **MCP.** `ych mcp` offers commands, jobs and text files as ten
+  [MCP tools](docs/mcp.md), over stdio or HTTP.
 
 ## Compared to SSH and Tailscale
 
